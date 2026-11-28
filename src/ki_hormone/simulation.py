@@ -11,6 +11,7 @@ from ki_hormone.budget import DEFAULT_BUDGET, DEFAULT_TOKENS_PER_UNIT, TokenAcco
 from ki_hormone.events import EventLog
 from ki_hormone.generators import CandidateGenerator, SearchState
 from ki_hormone.holdout import holdout_confirms, holdout_radii
+from ki_hormone.hormones import HormoneState
 from ki_hormone.llm import LlmFailure
 from ki_hormone.verifier import TOLERANCE, VerifierInputError, verify
 
@@ -173,10 +174,32 @@ def run_simulation(
         started["budget"] = account.balance
         started["tokens_per_unit"] = account.tokens_per_unit
     log.emit("run_started", started)
+    hormones = HormoneState() if account is not None else None
+    start_budget = account.balance if account is not None else 0
+    previous_budget = start_budget
+    temperature = getattr(generator, "temperature", None)
     if account is not None:
         log.emit("budget_changed", {"balance": account.balance, "delta": 0, "reason": "open"})
         if hasattr(generator, "payer"):
             generator.payer = _Reservation(account, log)
+
+    def observe(gain: float, improved: bool, holdout_confirmed: bool) -> None:
+        nonlocal previous_budget
+        if hormones is None or account is None:
+            return
+        hormones.update(
+            gain=gain,
+            improved=improved,
+            holdout_confirmed=holdout_confirmed,
+            budget=account.balance,
+            previous_budget=previous_budget,
+            start_budget=start_budget,
+        )
+        previous_budget = account.balance
+        payload = hormones.payload()
+        payload["temperature"] = temperature
+        log.emit("hormone_state", payload)
+
     reason = "completed"
     for step in range(1, config.steps + 1):
         if control is not None and not control.wait_until_running():
@@ -191,6 +214,7 @@ def run_simulation(
             centers = [(float(x), float(y)) for x, y in generator.propose(state)]
         except LlmFailure as failure:
             log.emit("agent_action", failure.action)
+            observe(0.0, False, False)
             if failure.fatal == "agent_died" and account is not None:
                 _die(log, account.balance)
                 reason = "agent_died"
@@ -214,6 +238,10 @@ def run_simulation(
         adopted = verdict.valid and (
             best_radius is None or verdict.achieved_radius > best_radius + TOLERANCE
         )
+        gain = 0.0
+        if adopted:
+            baseline = 0.0 if best_radius is None else best_radius
+            gain = max(0.0, verdict.achieved_radius - baseline)
         reward = 0
         immediate = 0
         pending = 0
@@ -266,13 +294,12 @@ def run_simulation(
                     "centers": _centers_json(centers),
                 },
             )
-        if account is not None and account.balance <= 0:
-            _die(log, account.balance)
-            reason = "agent_died"
-            break
-        if account is not None and adopted:
+        died_now = account is not None and account.balance <= 0
+        holdout_confirmed = False
+        if account is not None and adopted and not died_now:
             radii = holdout_radii(config.n)
             confirmed = holdout_confirms(config.n, verdict.achieved_radius)
+            holdout_confirmed = confirmed
             log.emit(
                 "holdout_checked",
                 {
@@ -290,6 +317,11 @@ def run_simulation(
                 )
             else:
                 account.expire_pending()
+        observe(gain, adopted, holdout_confirmed)
+        if died_now and account is not None:
+            _die(log, account.balance)
+            reason = "agent_died"
+            break
         if config.interval_s > 0:
             time.sleep(config.interval_s)
     log.emit(

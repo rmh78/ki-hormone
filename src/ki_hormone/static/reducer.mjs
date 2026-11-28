@@ -38,6 +38,10 @@ export function newView() {
     holdout_radii: null,
     holdout_candidate: null,
     holdout_confirmed: null,
+    hormones: null,
+    hormone_series: [],
+    sat: null,
+    patience: null,
     dead: false,
   };
 }
@@ -149,6 +153,19 @@ export function applyEvent(view, event) {
       view.holdout_confirmed = defined(payload.confirmed, null);
     }
     if (eventType === "agent_died") view.dead = true;
+  } else if (eventType === "hormone_state") {
+    const point = {
+      seq: defined(event.seq, null),
+      d: defined(payload.d, null),
+      n: defined(payload.n, null),
+      s: defined(payload.s, null),
+      a: defined(payload.a, null),
+      c: defined(payload.c, null),
+    };
+    view.hormones = point;
+    view.hormone_series.push(point);
+    view.sat = defined(payload.sat, null);
+    view.patience = defined(payload.patience, null);
   }
   return view;
 }

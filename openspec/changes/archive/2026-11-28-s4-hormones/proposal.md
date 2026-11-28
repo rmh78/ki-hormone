@@ -6,9 +6,9 @@ Das Experiment will prüfen, ob langsame Zustandsvariablen dem Agenten einen inn
 
 ## What Changes
 
-- Fünf Zustände: D für den Belohnungsvorhersagefehler, N für Exploration und Wachheit, S für Geduld, A für Lernrate und Unsicherheit, C für Stress.
-- Oberhalb des Bedarfs R = 40 Prozent des Startbudgets ist die Politik risikoavers bei Temperatur 0.3, darunter risikofreudig bei Temperatur 1.0. Die erwartete Ausgabe über 50 Schritte bleibt gleich, die Streuung steigt.
-- Kontrollen: Placebo, Ablation einzelner Hormone und eine Variante ohne Zustandsabhängigkeit.
+- Fünf Zustände: D für den Belohnungsvorhersagefehler, N für Exploration, S für langsame Zufriedenheit, A für den Fehler, C für Stress.
+- Eine angenommene Verbesserung des Prüfers speist D, N, A und den Anstieg von C. Die Held-out-Bestätigung speist S und das Absinken von C.
+- In diesem Schritt werden die Zustände nur berechnet, geloggt und angezeigt. Temperatur, Streuung und Neustarts bleiben unverändert.
 - Die Verläufe sind live sichtbar.
 
 ## Capabilities
@@ -29,4 +29,4 @@ Das Experiment will prüfen, ob langsame Zustandsvariablen dem Agenten einen inn
 
 ## Done When
 
-Der Schritt ist fertig, wenn dieselbe Historie als volle Bedingung, als Placebo, als Ablation jedes einzelnen Hormons und ohne Zustandsabhängigkeit laufen kann, die Temperatur der Regel R folgt, die erwartete Ausgabe über 50 Schritte gleich bleibt, die Streuung bei Temperatur 1.0 höher ist und Placebo die Vorschläge nicht verändert.
+Der Schritt ist fertig, wenn dieselbe Historie dieselben fünf Verläufe ergibt, S nur der Held-out-Bestätigung folgt, C die festgelegten Auslöser hat und die Vorschläge unverändert bleiben. Die Kopplung an die Politik ist ein späterer Schritt.
