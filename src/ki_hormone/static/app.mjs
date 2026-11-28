@@ -1,3 +1,4 @@
+import { followLiveRun, reconnectDelay } from "./connection.mjs";
 import { applyEvent, budgetFrame, fold, newView } from "./reducer.mjs";
 
 const TYPE_LABEL = {
@@ -22,6 +23,7 @@ const chart = document.querySelector("#chart");
 const stage = document.querySelector("#stage");
 const statusEl = document.querySelector("#status");
 const roleEl = document.querySelector("#role");
+const linkEl = document.querySelector("#link");
 const bestEl = document.querySelector("#best-radius");
 const currentEl = document.querySelector("#current-radius");
 const verdictEl = document.querySelector("#verdict");
@@ -32,6 +34,8 @@ const referenceInput = document.querySelector("#reference");
 let view = newView();
 let referenceRadius = null;
 let socket = null;
+let reconnectTimer = null;
+let reconnectAttempt = 0;
 let mode = "idle";
 let replayEvents = [];
 let replayIndex = 0;
@@ -493,24 +497,53 @@ function showRole(role) {
   else roleEl.textContent = "—";
 }
 
+function showLink(open) {
+  if (!linkEl) return;
+  linkEl.dataset.state = open ? "open" : "retry";
+  linkEl.textContent = open ? "verbunden" : "verbinde neu";
+}
+
 function connect() {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
+  showLink(false);
   const protocol = location.protocol === "https:" ? "wss" : "ws";
-  socket = new WebSocket(`${protocol}://${location.host}/ws`);
-  socket.addEventListener("message", (message) => {
+  const current = new WebSocket(`${protocol}://${location.host}/ws`);
+  socket = current;
+  current.addEventListener("open", () => {
+    if (socket !== current) return;
+    reconnectAttempt = 0;
+    showLink(true);
+  });
+  current.addEventListener("message", (message) => {
+    if (socket !== current) return;
     const data = JSON.parse(message.data);
     if (data.channel === "control") {
-      if (data.role === "starter" || data.role === "spectator") {
-        showRole(data.role);
-        return;
+      if (data.role === "starter" || data.role === "spectator" || data.live === false) showRole(data.role);
+      if (data.live === false && mode === "live") {
+        view = newView();
+        render();
       }
-      statusEl.textContent = data.error || "Hinweis";
+      if (data.ok === false) statusEl.textContent = data.error || "Hinweis";
       return;
     }
+    mode = followLiveRun(mode, data);
+    if (data.type === "run_started") stopReplay();
     if (mode === "replay") return;
     mode = "live";
     applyEvent(view, data);
     render();
     if (data.type === "run_finished") refreshSaved().catch(() => {});
+  });
+  current.addEventListener("close", () => {
+    if (socket !== current) return;
+    showLink(false);
+    const delay = reconnectDelay(reconnectAttempt);
+    reconnectAttempt += 1;
+    reconnectTimer = setTimeout(connect, delay);
   });
 }
 
