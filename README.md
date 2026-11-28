@@ -28,6 +28,7 @@ In der Ansicht:
 - `n` von 5 bis 30, Seed, Schrittzahl, Takt und Erzeuger wählen. `lokale Verbesserung` verschiebt die Bestpackung, `Zufall` setzt jedes Mal neue Punkte.
 - Start zeichnet die aktuelle Lage und die beste Packung. Überlappungen und Randverletzungen sind rot, eine neue Bestmarke bekommt einen goldenen Rahmen.
 - Pause hält den Lauf an der nächsten Schrittgrenze an. Stopp beendet ihn.
+- Ein zweiter Browser auf derselben Adresse sieht denselben Lauf, auch wenn er erst mittendrin geöffnet wird. Die Ansicht sagt `du hast gestartet` oder `zuschauen`. Schließen eines Fensters beendet den Lauf nicht.
 - Die Referenz bleibt leer. Ein selbst geprüfter Radius von [packomania.com/csq](https://www.packomania.com/csq/) erscheint als Linie in der Kurve. Es ist kein Rekord hinterlegt.
 - Ein gespeichertes Protokoll lässt sich laden und mit Abspielen, Pause und Zum Ende wiedergeben. Dieselbe Faltung wie im Live-Lauf baut den Zustand auf. Der Erzeuger läuft dabei nicht noch einmal.
 

@@ -67,6 +67,13 @@ h2 {
   color: var(--muted);
 }
 
+.status-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
 .status {
   margin: 0;
   padding: 6px 12px;

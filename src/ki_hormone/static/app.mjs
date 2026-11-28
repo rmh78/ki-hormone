@@ -15,6 +15,7 @@ const square = document.querySelector("#square");
 const chart = document.querySelector("#chart");
 const stage = document.querySelector("#stage");
 const statusEl = document.querySelector("#status");
+const roleEl = document.querySelector("#role");
 const bestEl = document.querySelector("#best-radius");
 const currentEl = document.querySelector("#current-radius");
 const verdictEl = document.querySelector("#verdict");
@@ -283,12 +284,22 @@ function render() {
   statusEl.textContent = statusText + detail;
 }
 
+function showRole(role) {
+  if (role === "starter") roleEl.textContent = "du hast gestartet";
+  else if (role === "spectator") roleEl.textContent = "zuschauen";
+  else roleEl.textContent = "—";
+}
+
 function connect() {
   const protocol = location.protocol === "https:" ? "wss" : "ws";
   socket = new WebSocket(`${protocol}://${location.host}/ws`);
   socket.addEventListener("message", (message) => {
     const data = JSON.parse(message.data);
     if (data.channel === "control") {
+      if (data.role === "starter" || data.role === "spectator") {
+        showRole(data.role);
+        return;
+      }
       statusEl.textContent = data.error || "Hinweis";
       return;
     }

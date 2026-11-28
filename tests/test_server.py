@@ -22,6 +22,9 @@ def test_index_has_empty_reference_and_names_the_source():
     script = (STATIC_DIR / "app.mjs").read_text(encoding="utf-8")
     assert "referenceRadius = null" in script
     assert 'id="llm-detail"' in html
+    assert 'id="role"' in html
+    assert "du hast gestartet" in script
+    assert "zuschauen" in script
     assert "PACKOMANIA" not in script
 
 
@@ -64,7 +67,9 @@ async def _page_and_live_log(tmp_path: Path):
                 message = await asyncio.wait_for(socket.receive(), timeout=5)
                 data = json.loads(message.data)
                 if data.get("channel") == "control":
-                    raise AssertionError(data)
+                    assert data.get("ok") is True
+                    assert data.get("role") == "starter"
+                    continue
                 received.append(data)
                 if data.get("type") == "run_finished":
                     break
@@ -155,6 +160,135 @@ async def _fake_provider(tmp_path: Path):
         log = next(tmp_path.glob("*.jsonl")).read_text(encoding="utf-8")
         assert "GEMINI_API_KEY" not in log
     finally:
+        await client.close()
+
+
+def test_second_client_catches_up_and_sees_the_same_run(tmp_path):
+    asyncio.run(_second_client_catches_up(tmp_path))
+
+
+def test_closing_the_starter_does_not_stop_the_run(tmp_path):
+    asyncio.run(_starter_can_leave(tmp_path))
+
+
+def test_spectator_pause_holds_the_central_run(tmp_path):
+    asyncio.run(_spectator_pauses(tmp_path))
+
+
+async def _read_until(socket, predicate, timeout: float = 8):
+    collected = []
+    while True:
+        message = await asyncio.wait_for(socket.receive(), timeout=timeout)
+        data = json.loads(message.data)
+        collected.append(data)
+        if predicate(data):
+            return collected
+
+
+def _events(messages):
+    return [item for item in messages if item.get("channel") != "control"]
+
+
+async def _second_client_catches_up(tmp_path: Path):
+    client = await _client(tmp_path)
+    socket_a = await client.ws_connect("/ws")
+    try:
+        await socket_a.send_json(
+            {"action": "start", "n": 5, "seed": 3, "steps": 16, "generator": "fake", "interval_ms": 40}
+        )
+        starter_role = None
+        while True:
+            data = json.loads((await asyncio.wait_for(socket_a.receive(), timeout=5)).data)
+            if data.get("role") == "starter":
+                starter_role = data["role"]
+            if data.get("type") == "candidate_evaluated":
+                break
+        assert starter_role == "starter"
+        socket_b = await client.ws_connect("/ws")
+        try:
+            messages = await _read_until(socket_b, lambda item: item.get("type") == "run_finished")
+        finally:
+            await socket_b.close()
+        roles = [item.get("role") for item in messages if item.get("channel") == "control"]
+        assert "spectator" in roles
+        assert "starter" not in roles
+        events = _events(messages)
+        assert events[0]["type"] == "run_started"
+        assert events[0]["seq"] == 1
+        assert [item["seq"] for item in events] == list(range(1, len(events) + 1))
+        assert events[-1]["payload"]["reason"] == "completed"
+        assert events[-1]["payload"]["steps_completed"] == 16
+        text = (tmp_path / f"{events[0]['run_id']}.jsonl").read_text(encoding="utf-8")
+        assert '"channel"' not in text
+    finally:
+        await socket_a.close()
+        await client.close()
+
+
+async def _starter_can_leave(tmp_path: Path):
+    client = await _client(tmp_path)
+    socket_a = await client.ws_connect("/ws")
+    socket_b = await client.ws_connect("/ws")
+    try:
+        reader = asyncio.create_task(
+            _read_until(socket_b, lambda item: item.get("type") == "run_finished")
+        )
+        await socket_a.send_json(
+            {"action": "start", "n": 5, "seed": 4, "steps": 12, "generator": "fake", "interval_ms": 30}
+        )
+        while True:
+            data = json.loads((await asyncio.wait_for(socket_a.receive(), timeout=5)).data)
+            if data.get("type") == "candidate_evaluated":
+                break
+        await socket_a.close()
+        messages = await reader
+        finished = _events(messages)[-1]
+        assert finished["type"] == "run_finished"
+        assert finished["payload"]["reason"] == "completed"
+        assert finished["payload"]["steps_completed"] == 12
+    finally:
+        await socket_b.close()
+        await client.close()
+
+
+async def _spectator_pauses(tmp_path: Path):
+    client = await _client(tmp_path)
+    socket_a = await client.ws_connect("/ws")
+    socket_b = await client.ws_connect("/ws")
+    try:
+        await socket_a.send_json(
+            {"action": "start", "n": 5, "seed": 5, "steps": 30, "generator": "local", "interval_ms": 80}
+        )
+        while True:
+            data = json.loads((await asyncio.wait_for(socket_a.receive(), timeout=5)).data)
+            if data.get("type") == "candidate_evaluated":
+                break
+        await socket_b.send_json({"action": "pause"})
+        paused = False
+        while not paused:
+            data = json.loads((await asyncio.wait_for(socket_a.receive(), timeout=5)).data)
+            paused = data.get("type") == "run_paused"
+        try:
+            await asyncio.wait_for(socket_a.receive(), timeout=0.4)
+            quiet = False
+        except asyncio.TimeoutError:
+            quiet = True
+        assert quiet
+        await socket_b.send_json({"action": "resume"})
+        resumed = False
+        while not resumed:
+            data = json.loads((await asyncio.wait_for(socket_a.receive(), timeout=5)).data)
+            resumed = data.get("type") in ("run_resumed", "candidate_proposed")
+        assert resumed
+        await socket_b.send_json({"action": "stop"})
+        stopped = False
+        while not stopped:
+            data = json.loads((await asyncio.wait_for(socket_a.receive(), timeout=5)).data)
+            stopped = data.get("type") == "run_finished"
+        assert data["payload"]["reason"] == "stopped"
+    finally:
+        await socket_a.close()
+        await socket_b.close()
         await client.close()
 
 
