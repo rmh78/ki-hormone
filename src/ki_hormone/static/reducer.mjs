@@ -31,6 +31,7 @@ export function newView() {
     remaining_tokens: null,
     limits_are_placeholders: null,
     finish_reason: null,
+    detail: null,
   };
 }
 
@@ -77,6 +78,7 @@ export function applyEvent(view, event) {
       view.last_tokens = payload.totalTokenCount;
       view.tokens_used += payload.totalTokenCount;
     }
+    view.detail = payload.outcome === "error" ? defined(payload.detail, null) : null;
   } else if (eventType === "candidate_evaluated") {
     view.highlight = false;
     view.current_step = defined(payload.step, null);

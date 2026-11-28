@@ -55,7 +55,7 @@ openspec validate --all --strict
 
 ## Noch nicht gebaut
 
-Schritt 2 ist umgesetzt, aber noch ohne echten Netzaufruf im normalen Test: Standard ist die Gemini API im Free Tier mit `gemini-3.6-flash`, Schlüssel nur aus `GEMINI_API_KEY`. In der Ansicht ist `Fake (Aufzeichnung)` vorausgewählt. Groq ist optional, Ollama mit `llama3.2:3b` die lokale Alternative. Ein manueller Smoke-Test ist `pytest -m smoke`, und nur wenn der Schlüssel gesetzt ist. Danach bleiben Tokenbudget, Hormone, Archiv und Generationen als Vorschläge.
+Schritt 2 ist umgesetzt, aber ohne echten Netzaufruf im normalen Test. Standard ist die Gemini API im Free Tier. Das Modell kommt aus `GEMINI_MODEL` und ist ungesetzt `gemini-3.1-flash-lite`. Groq nutzt `GROQ_MODEL`, ungesetzt `openai/gpt-oss-20b`. Der Schlüssel kommt nur aus `GEMINI_API_KEY`. In der Ansicht ist `Fake (Aufzeichnung)` vorausgewählt; Modell und eine API-Meldung stehen in der Anzeige. Ollama mit `llama3.2:3b` ist die lokale Alternative. Ein manueller Smoke-Test ist `pytest -m smoke`, und nur wenn der Schlüssel gesetzt ist. HTTP 500, 502, 503 und 504 werden mit begrenztem Backoff wiederholt. Danach bleiben Tokenbudget, Hormone, Archiv und Generationen als Vorschläge.
 
 ## Annahmen
 

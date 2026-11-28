@@ -130,9 +130,18 @@ canvas { width: 100%; height: auto; display: block; }
   gap: 10px;
 }
 
-#provider, #model-name, #tokens, #remaining {
+#provider, #model-name, #tokens, #remaining, #llm-detail {
   font-size: 16px;
   overflow-wrap: anywhere;
+}
+
+.readout .wide {
+  grid-column: 1 / -1;
+}
+
+#llm-detail {
+  font-size: 15px;
+  line-height: 1.35;
 }
 
 .readout div {

@@ -267,6 +267,9 @@ function render() {
   remainingEl.textContent = view.remaining_requests === null || view.remaining_requests === undefined
     ? "—"
     : `${view.remaining_requests} Anfragen, ${view.remaining_tokens} Tokens`;
+  const llmDetailEl = document.querySelector("#llm-detail");
+  llmDetailEl.textContent = view.detail || "—";
+  llmDetailEl.classList.toggle("bad", Boolean(view.detail));
   stage.classList.toggle("improved", Boolean(view.highlight));
   const statusText = {
     idle: "bereit",

@@ -10,7 +10,7 @@
 - [ ] 2.1 Prüfe die 20-Prozent-Untergrenze, die Sitzverteilung und `floor(Größe * 0.05 + 0.5)` Migranten an festen Leistungen, inklusive beider Leistungen 0 und eines Anteils unter 20 Prozent.
 - [ ] 2.2 Prüfe, dass Sollwerte mit Standardabweichung 0.05 relativ mutieren und danach in den genannten Grenzen liegen.
 - [ ] 2.3 Zeichne Stammbaum, Archivkarte und Rangliste aus den Ereignissen und prüfe, dass ein Lauf mit nicht genau zwei Stämmen nicht startet.
-- [ ] 2.4 Prüfe, dass die ungesetzte Paarung Gemini mit `gemini-3.6-flash` und Groq mit `openai/gpt-oss-20b` ist und dass dieser Schritt dabei keine Modellanfrage ausführt.
+- [ ] 2.4 Prüfe, dass die ungesetzte Paarung Gemini mit `gemini-3.1-flash-lite` und Groq mit `openai/gpt-oss-20b` ist und dass dieser Schritt dabei keine Modellanfrage ausführt.
 
 ## Workflow follow-up
 

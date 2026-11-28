@@ -21,6 +21,7 @@ def test_index_has_empty_reference_and_names_the_source():
     assert "https://www.packomania.com/csq/" in html
     script = (STATIC_DIR / "app.mjs").read_text(encoding="utf-8")
     assert "referenceRadius = null" in script
+    assert 'id="llm-detail"' in html
     assert "PACKOMANIA" not in script
 
 
@@ -38,6 +39,7 @@ def test_pause_stops_candidates_until_resume(tmp_path):
 
 def test_fake_provider_reports_tokens_without_a_key(tmp_path, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
     asyncio.run(_fake_provider(tmp_path))
 
 
@@ -146,7 +148,7 @@ async def _fake_provider(tmp_path: Path):
                 if data.get("type") == "run_finished":
                     break
         assert actions[0]["provider"] == "fake"
-        assert actions[0]["model"] == "gemini-3.6-flash"
+        assert actions[0]["model"] == "gemini-3.1-flash-lite"
         assert actions[0]["totalTokenCount"] > 0
         assert actions[0]["limits_are_placeholders"] is True
         assert "remaining_requests" in actions[0]

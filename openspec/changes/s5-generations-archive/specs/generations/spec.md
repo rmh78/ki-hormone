@@ -56,9 +56,9 @@ Die Zahl der Migranten MUST `floor(Generationsgröße * 0.05 + 0.5)` sein. Diese
 - **THEN** ist die Migrantenzahl 0
 
 ### Requirement: Vorgesehene Stammquellen
-Die zwei Stämme MUST konfigurierbare Quellen haben. Ungesetzt MUST der erste Stamm Gemini mit `gemini-3.6-flash` und der zweite Stamm Groq mit `openai/gpt-oss-20b` sein. Dieser Schritt MUST keinen API-Aufruf ausführen.
+Die zwei Stämme MUST konfigurierbare Quellen haben. Ungesetzt MUST der erste Stamm Gemini mit `gemini-3.1-flash-lite` und der zweite Stamm Groq mit `openai/gpt-oss-20b` sein. Dieser Schritt MUST keinen API-Aufruf ausführen.
 
 #### Scenario: Voreingestellte Paarung
 - **WHEN** ein Generationenlauf ohne gesetzte Stammquellen startet
-- **THEN** heißen die Quellen Gemini mit `gemini-3.6-flash` und Groq mit `openai/gpt-oss-20b`
+- **THEN** heißen die Quellen Gemini mit `gemini-3.1-flash-lite` und Groq mit `openai/gpt-oss-20b`
 - **AND** es geht keine Modellanfrage hinaus
