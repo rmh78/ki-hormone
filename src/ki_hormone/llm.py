@@ -177,12 +177,25 @@ def reservation_for(n: int) -> int:
     return reservation_tokens(_prompt(n))
 
 
-def _prompt(n: int) -> str:
-    return (
+def _prompt(
+    n: int,
+    best: list[Point] | None = None,
+    best_radius: float | None = None,
+    restart_centers: list[list[float]] | None = None,
+) -> str:
+    text = (
         f"Return JSON only, with exactly {n} centers in the unit square. "
         'Shape: {"centers": [[x, y], ...]}. '
         "Every coordinate is a finite number from 0 to 1. No prose."
     )
+    if restart_centers is not None:
+        encoded = json.dumps(restart_centers, separators=(",", ":"))
+        return text + f" Ignore any previous packing. Start from this random layout and propose a fresh packing: {encoded}."
+    if best is not None:
+        encoded = json.dumps([[x, y] for x, y in best], separators=(",", ":"))
+        radius = "unknown" if best_radius is None else f"{best_radius:.6f}"
+        return text + f" Current best radius {radius}. Current centers: {encoded}. Propose a new packing."
+    return text
 
 
 def _extract_centers(text: str, n: int) -> list[Point]:
@@ -299,7 +312,15 @@ class LlmGenerator:
             self.limits = limits or ProviderLimits(120, 100, 20_000, True)
 
     def propose(self, state: SearchState) -> list[Point]:
-        prompt = _prompt(state.n)
+        restart_centers = None
+        best = None
+        best_radius = None
+        if state.restart:
+            restart_centers = [[state.rng.random(), state.rng.random()] for _ in range(state.n)]
+        elif state.include_history and state.best_centers is not None:
+            best = state.best_centers
+            best_radius = state.best_radius
+        prompt = _prompt(state.n, best, best_radius, restart_centers)
         for word in HORMONE_WORDS:
             if word in prompt:
                 raise RuntimeError("prompt contains a hormone name")

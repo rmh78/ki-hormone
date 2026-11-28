@@ -16,6 +16,8 @@ class SearchState:
     best_centers: list[Point] | None
     best_radius: float | None
     rng: Random
+    restart: bool = False
+    include_history: bool = False
 
 
 class CandidateGenerator(Protocol):
@@ -38,11 +40,16 @@ class LocalImprovementGenerator:
     name = "local"
 
     def __init__(self, sigma: float = 0.035, restart_probability: float = 0.12) -> None:
+        self.sigma0 = sigma
         self.sigma = sigma
         self.restart_probability = restart_probability
+        self.force_restart = False
 
     def propose(self, state: SearchState) -> list[Point]:
-        if state.best_centers is None or state.rng.random() < self.restart_probability:
+        restart = state.best_centers is None or self.force_restart
+        if not restart and self.restart_probability > 0 and state.rng.random() < self.restart_probability:
+            restart = True
+        if restart:
             return [(state.rng.random(), state.rng.random()) for _ in range(state.n)]
         proposed: list[Point] = []
         for x, y in state.best_centers:

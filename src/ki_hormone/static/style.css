@@ -375,7 +375,7 @@ input, select, button {
   align-items: end;
 }
 
-.controls .generator { grid-column: span 2; }
+.controls .generator { grid-column: auto; }
 
 .buttons { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
 .controls .buttons { grid-column: 1 / -1; }

@@ -23,6 +23,7 @@ def test_index_has_empty_reference_and_names_the_source():
     assert "referenceRadius = null" in script
     assert 'id="llm-detail"' in html
     assert 'id="role"' in html
+    assert 'id="group"' in html
     assert "du hast gestartet" in script
     assert "zuschauen" in script
     assert "PACKOMANIA" not in script

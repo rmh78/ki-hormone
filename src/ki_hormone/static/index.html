@@ -11,7 +11,7 @@
     <div class="brand">
       <span class="mark" aria-hidden="true"></span>
       <div>
-        <p class="eyebrow">Schritt 4 · Hormone</p>
+        <p class="eyebrow">Schritt 4 · Gruppen</p>
         <h1>Kreispackung im Einheitsquadrat</h1>
       </div>
     </div>
@@ -130,12 +130,19 @@
         </label>
         <label class="generator">Erzeuger
           <select id="generator">
-            <option value="fake" selected>Fake (Aufzeichnung)</option>
+            <option value="fake" selected>Fake</option>
             <option value="gemini">Gemini</option>
             <option value="groq">Groq</option>
-            <option value="ollama">Ollama llama3.2:3b</option>
-            <option value="local">lokale Verbesserung</option>
+            <option value="ollama">Ollama</option>
+            <option value="local">lokal</option>
             <option value="random">Zufall</option>
+          </select>
+        </label>
+        <label>Gruppe
+          <select id="group">
+            <option value="H" selected>H</option>
+            <option value="P">P</option>
+            <option value="K">K</option>
           </select>
         </label>
         <div class="buttons">
