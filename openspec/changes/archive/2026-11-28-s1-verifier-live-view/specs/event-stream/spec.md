@@ -1,0 +1,75 @@
+# Spec Delta
+
+## Purpose
+
+Hält jeden Schritt als erweiterbares Ereignis fest, schreibt ihn nach JSONL und gibt ihn live an den Browser weiter. Spätere Hormone, Budgets und Generationen hängen sich an dieselbe Hülle.
+
+## ADDED Requirements
+
+### Requirement: Ereignishülle
+Jedes Ereignis MUST einen UTC-Zeitstempel `ts`, eine ganzzahlige Laufnummer `seq`, eine innerhalb des Laufs konstante `run_id`, einen Typ `type` und ein Objekt `payload` tragen.
+
+#### Scenario: Erstes Ereignis
+- **WHEN** ein Lauf beginnt
+- **THEN** hat das erste Ereignis die Laufnummer 1
+- **AND** jedes folgende Ereignis erhöht die Laufnummer um 1
+
+#### Scenario: Gleiche Laufkennung
+- **WHEN** ein Lauf mehrere Ereignisse schreibt
+- **THEN** tragen alle dieselbe `run_id`
+
+### Requirement: JSONL-Protokoll
+Der Lauf MUST jedes Ereignis als genau eine UTF-8-JSON-Zeile in eine Protokolldatei schreiben. Eine unvollständige letzte Zeile MUST beim Lesen ignoriert werden und MUST den davor gültigen Zustand unverändert lassen. Eine unlesbare Zeile davor MUST das Abspielen stoppen.
+
+#### Scenario: Zeile entspricht dem Ereignis
+- **WHEN** ein Ereignis geschrieben wurde
+- **THEN** ergibt das Parsen dieser Zeile dasselbe Objekt
+
+#### Scenario: Abgeschnittenes Dateiende
+- **WHEN** die letzte Zeile kein gültiges JSON ist und alle Zeilen davor gültig sind
+- **THEN** werden nur die gültigen Zeilen gefaltet
+
+### Requirement: WebSocket-Zustellung
+Der Lauf MUST dasselbe Ereignisobjekt als WebSocket-Textnachricht an verbundene Beobachter senden. Die geparste Nachricht MUST dem geparsten JSONL-Eintrag gleichen.
+
+#### Scenario: Gleicher Inhalt
+- **WHEN** ein Ereignis geschrieben und gesendet wurde
+- **THEN** stimmen die geparsten Objekte überein
+
+### Requirement: Steuernachrichten getrennt
+Eine Steuernachricht der Verbindung MUST das Feld `channel` mit dem Wert `control` tragen und MUST nicht in die Protokolldatei geschrieben werden.
+
+#### Scenario: Abgelehnter Start
+- **WHEN** ein Startbefehl ungültig ist
+- **THEN** erhält der Browser eine Steuernachricht
+- **AND** die Protokolldatei enthält sie nicht
+
+### Requirement: Erweiterbare Typen und Felder
+Der Strom MUST unbekannte Typen und unbekannte Felder unverändert speichern und weiterleiten. Er MUST ein Ereignis nicht ablehnen, nur weil sein Typ in Schritt 1 nicht erzeugt wird.
+
+#### Scenario: Zusätzliches Hüllenfeld
+- **WHEN** ein Ereignis ein zusätzliches Feld neben `ts`, `seq`, `run_id`, `type` und `payload` trägt
+- **THEN** enthält die gelesene Zeile dieses Feld mit demselben Wert
+
+#### Scenario: Unbekannter Typ
+- **WHEN** ein Ereignis vom Typ `hormone_state` geschrieben wird
+- **THEN** bleibt Typ und Payload beim Lesen erhalten
+
+### Requirement: Reservierte spätere Typen
+Die folgenden Typnamen MUST als später erzeugte Typen erlaubt sein und MUST von Schritt 1 nicht selbst erzeugt werden: `agent_action`, `budget_changed`, `credit_issued`, `progress_confirmed`, `agent_died`, `hormone_state`, `birth`, `death`, `migration`, `family_update`, `tribe_update`, `archive_cell_updated`.
+
+#### Scenario: Reservierter Typ wird durchgereicht
+- **WHEN** ein Test eines dieser Typen in den Strom schreibt
+- **THEN** akzeptiert der Strom ihn
+- **AND** ein normaler Schritt-1-Lauf erzeugt ihn nicht
+
+### Requirement: Identische Wiedergabe
+Das Abspielen einer Protokolldatei MUST die gespeicherten Ereignisse in ihrer Reihenfolge auf denselben Ansichtszustand anwenden wie der Live-Strom. Das Abspielen MUST den Kandidatenerzeuger nicht erneut ausführen.
+
+#### Scenario: Dieselbe Faltung
+- **WHEN** die Ereignisse eines beendeten Laufs gefaltet werden
+- **THEN** gleichen Bestpackung, aktuelle Lage, Verletzungen und die Radiusreihe dem Stand am Ende des Laufs
+
+#### Scenario: Präfix
+- **WHEN** nur ein Anfangsstück der Datei gefaltet wird
+- **THEN** gleicht der Zustand dem Live-Stand nach genau diesen Ereignissen

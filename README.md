@@ -1,2 +1,67 @@
 # ki-hormone
-Experiment: künstliche Hormone als innerer Antrieb für erfindende KI-Agenten
+
+Forschungsexperiment: erfindende Agenten sollen später künstliche Hormone als langsamen inneren Zustand bekommen. Zuerst steht die Aufgabe, und die ist die Kreispackung gleich großer Kreise im Einheitsquadrat. Fortschritt stellt nur ein automatischer Prüfer fest. Ein Mensch und ein Sprachmodell verteilen kein Futter.
+
+Dieser Stand ist Schritt 1. Er läuft lokal, ohne GPU und ohne Cloud-Dienst. Zufallskandidaten und eine einfache lokale Verbesserung suchen, der Prüfer urteilt, der Browser zeigt den Lauf.
+
+OpenSpec ist `@fission-ai/openspec` **2.2.0** (npm-Dist-Tag `latest` und GitHub-Release `v2.2.0` vom 24. November 2026). Das Repository wurde mit dieser Version initialisiert, eine ältere Struktur gab es nicht.
+
+- Dauerhafte Specs von Schritt 1: `openspec/specs/`
+- Erledigter Vorschlag: `openspec/changes/archive/2026-11-28-s1-verifier-live-view/`
+- Nur spezifiziert, nicht umgesetzt: `openspec/changes/s2-ollama-baseline/`, `s3-token-budget/`, `s4-hormones/`, `s5-generations-archive/`
+
+## Start auf einem MacBook
+
+Voraussetzung ist Python 3.11 oder neuer. Node ist nur für den Reducer-Test nötig, nicht für den Lauf.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+python -m ki_hormone
+```
+
+Die Ansicht liegt auf [http://127.0.0.1:8765](http://127.0.0.1:8765). `PORT` ändert den Port. Protokolle schreibt der Lauf nach `runs/<run_id>.jsonl`.
+
+In der Ansicht:
+
+- `n` von 5 bis 30, Seed, Schrittzahl, Takt und Erzeuger wählen. `lokale Verbesserung` verschiebt die Bestpackung, `Zufall` setzt jedes Mal neue Punkte.
+- Start zeichnet die aktuelle Lage und die beste Packung. Überlappungen und Randverletzungen sind rot, eine neue Bestmarke bekommt einen goldenen Rahmen.
+- Pause hält den Lauf an der nächsten Schrittgrenze an. Stopp beendet ihn.
+- Die Referenz bleibt leer. Ein selbst geprüfter Radius von [packomania.com/csq](https://www.packomania.com/csq/) erscheint als Linie in der Kurve. Es ist kein Rekord hinterlegt.
+- Ein gespeichertes Protokoll lässt sich laden und mit Abspielen, Pause und Zum Ende wiedergeben. Dieselbe Faltung wie im Live-Lauf baut den Zustand auf. Der Erzeuger läuft dabei nicht noch einmal.
+
+## Tests
+
+```bash
+pytest
+```
+
+Der JavaScript-Vergleich ruft `node` auf. Ohne Node schlägt nur dieser eine Test fehl, der Prüfer und die Schleife laufen weiter.
+
+Spec prüfen, wenn die OpenSpec-CLI 2.2.0 installiert ist:
+
+```bash
+npm install -g @fission-ai/openspec@2.2.0
+openspec validate --all --strict
+```
+
+## Was Schritt 1 festlegt
+
+- Der erreichte Radius ist das Minimum aus Randabständen und halben Paarabständen. Die Toleranz ist `1e-9`. Gültig ist eine Lage, wenn der Radius mindestens `-1e-9` ist.
+- Verstöße zählt der Prüfer gegen einen Referenzradius. Der Lauf nimmt dafür den bisher besten Radius, sobald es einen gibt.
+- Jedes Ereignis trägt Zeitstempel, Laufnummer, Laufkennung, Typ und Payload. Unbekannte Typen und Felder bleiben erhalten. Dieselbe Zeile geht ins Protokoll und über den WebSocket.
+- Kandidaten kommen nur aus einer austauschbaren `propose`-Schnittstelle. Die Bestmarke setzt nur der Prüfer.
+
+## Noch nicht gebaut
+
+Die Schritte S2 bis S5 sind Änderungsvorschläge und werden in diesem Stand nicht ausgeführt: lokales Ollama ohne Hormone, Tokenbudget, die fünf Hormone mit den Kontrollbedingungen, dann QD-Archiv und Generationen aus Stamm, Familie und Agent.
+
+## Annahmen
+
+Sie sind lokal und umkehrbar. Offene Punkte stehen am Ende des Pull Requests.
+
+- Ein Radius von 0, also Kreise ohne Ausdehnung auf dem Rand, gilt als gültig, aber nicht als Verbesserung gegenüber einer positiven Bestmarke.
+- Rot in der Ansicht heißt: der Prüfer hat gegen den Referenzradius eine Überlappung oder eine Randverletzung gemeldet. Zusätzlich steht dort `ungültig`, wenn die Lage selbst keinen nichtnegativen Radius hat.
+- Die y-Achse im Quadrat zeigt nach oben.
+- Die Packomania-Linie ist Ansichtssache und steht nicht im Protokoll.

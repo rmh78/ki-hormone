@@ -1,0 +1,88 @@
+"""Faltet Ereignisse zu dem Zustand, den auch die Browseransicht zeigt.
+
+Dieselbe Regel steht in static/reducer.mjs. Ein Test vergleicht beide.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+TICKER_LIMIT = 12
+
+
+def new_view() -> dict[str, Any]:
+    return {
+        "n": None,
+        "seed": None,
+        "generator": None,
+        "status": "idle",
+        "best_radius": None,
+        "best_centers": None,
+        "best_step": None,
+        "current_step": None,
+        "current_centers": None,
+        "current_radius": None,
+        "current_valid": None,
+        "overlaps": [],
+        "boundary_violations": [],
+        "reference_radius": None,
+        "radius_series": [],
+        "highlight": False,
+        "event_count": 0,
+        "last_seq": 0,
+        "ticker": [],
+    }
+
+
+def apply_event(view: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
+    view["event_count"] += 1
+    view["last_seq"] = event.get("seq", view["last_seq"])
+    ticker = view["ticker"]
+    ticker.append({"seq": event.get("seq"), "type": event.get("type")})
+    if len(ticker) > TICKER_LIMIT:
+        del ticker[: len(ticker) - TICKER_LIMIT]
+    payload = event.get("payload") or {}
+    event_type = event.get("type")
+    if event_type == "run_started":
+        fresh = new_view()
+        fresh["n"] = payload.get("n")
+        fresh["seed"] = payload.get("seed")
+        fresh["generator"] = payload.get("generator")
+        fresh["status"] = "running"
+        fresh["event_count"] = 1
+        fresh["last_seq"] = event.get("seq", 1)
+        fresh["ticker"] = [{"seq": event.get("seq"), "type": event_type}]
+        view.clear()
+        view.update(fresh)
+        return view
+    if event_type == "run_paused":
+        view["status"] = "paused"
+    elif event_type == "run_resumed":
+        view["status"] = "running"
+    elif event_type == "run_finished":
+        view["status"] = "finished"
+    elif event_type == "candidate_evaluated":
+        view["highlight"] = False
+        view["current_step"] = payload.get("step")
+        view["current_centers"] = payload.get("centers")
+        view["current_radius"] = payload.get("achieved_radius")
+        view["current_valid"] = payload.get("valid")
+        view["overlaps"] = payload.get("overlaps") or []
+        view["boundary_violations"] = payload.get("boundary_violations") or []
+        view["reference_radius"] = payload.get("reference_radius")
+    elif event_type == "improvement":
+        view["highlight"] = True
+        view["best_radius"] = payload.get("achieved_radius")
+        view["best_centers"] = payload.get("centers")
+        view["best_step"] = payload.get("step")
+        view["radius_series"].append(
+            {"step": payload.get("step"), "radius": payload.get("achieved_radius")}
+        )
+    return view
+
+
+def fold(events: list[dict[str, Any]]) -> dict[str, Any]:
+    view = new_view()
+    for event in events:
+        apply_event(view, event)
+    return view
