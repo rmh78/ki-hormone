@@ -2,7 +2,7 @@
 
 Forschungsexperiment: erfindende Agenten sollen später künstliche Hormone als langsamen inneren Zustand bekommen. Zuerst steht die Aufgabe, und die ist die Kreispackung gleich großer Kreise im Einheitsquadrat. Fortschritt stellt nur ein automatischer Prüfer fest. Ein Mensch und ein Sprachmodell verteilen kein Futter.
 
-Dieser Stand ist Schritt 1. Er läuft lokal, ohne GPU und ohne Cloud-Dienst. Zufallskandidaten und eine einfache lokale Verbesserung suchen, der Prüfer urteilt, der Browser zeigt den Lauf.
+Dieser Stand umfasst Prüfer, Live-Ansicht, Modellerzeuger und Tokenbudget. Er läuft lokal, ohne GPU. Zufallskandidaten, eine einfache lokale Verbesserung oder ein Sprachmodell suchen, der Prüfer urteilt, der Browser zeigt den Lauf. Das Konto gilt nur für Modellerzeuger.
 
 OpenSpec ist `@fission-ai/openspec` **2.2.0** (npm-Dist-Tag `latest` und GitHub-Release `v2.2.0` vom 24. November 2026). Das Repository wurde mit dieser Version initialisiert, eine ältere Struktur gab es nicht.
 
@@ -56,7 +56,7 @@ openspec validate --all --strict
 
 ## Noch nicht gebaut
 
-Schritt 2 ist umgesetzt, aber ohne echten Netzaufruf im normalen Test. Standard ist die Gemini API im Free Tier. Das Modell kommt aus `GEMINI_MODEL` und ist ungesetzt `gemini-3.1-flash-lite`. Groq nutzt `GROQ_MODEL`, ungesetzt `openai/gpt-oss-20b`. Der Schlüssel kommt nur aus `GEMINI_API_KEY`. In der Ansicht ist `Fake (Aufzeichnung)` vorausgewählt; Modell und eine API-Meldung stehen in der Anzeige. Ollama mit `llama3.2:3b` ist die lokale Alternative. Ein manueller Smoke-Test ist `pytest -m smoke`, und nur wenn der Schlüssel gesetzt ist. HTTP 500, 502, 503 und 504 werden mit begrenztem Backoff wiederholt. Danach bleiben Tokenbudget, Hormone, Archiv und Generationen als Vorschläge.
+Schritt 2 ist umgesetzt, aber ohne echten Netzaufruf im normalen Test. Standard ist die Gemini API im Free Tier. Das Modell kommt aus `GEMINI_MODEL` und ist ungesetzt `gemini-3.1-flash-lite`. Groq nutzt `GROQ_MODEL`, ungesetzt `openai/gpt-oss-20b`. Der Schlüssel kommt nur aus `GEMINI_API_KEY`. In der Ansicht ist `Fake (Aufzeichnung)` vorausgewählt; Modell und eine API-Meldung stehen in der Anzeige. Ollama mit `llama3.2:3b` ist die lokale Alternative. Ein manueller Smoke-Test ist `pytest -m smoke`, und nur wenn der Schlüssel gesetzt ist. HTTP 500, 502, 503 und 504 werden mit begrenztem Backoff wiederholt. Das Tokenbudget ist das Konto des Modellerzeugers: jeder Aufruf bucht die gemeldete Tokenzahl ab, Futter gibt es nur nach bestätigtem Fortschritt, 25 Prozent sofort und der Rest nach der versteckten Nachprüfung. Bei null stirbt der Agent. Die Tagesgrenze des Anbieters bleibt eine zweite Knappheit und löst allein keinen Tod aus. Hormone, Archiv und Generationen bleiben Vorschläge.
 
 ## Annahmen
 

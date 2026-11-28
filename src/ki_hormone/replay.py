@@ -40,6 +40,9 @@ def new_view() -> dict[str, Any]:
         "limits_are_placeholders": None,
         "finish_reason": None,
         "detail": None,
+        "budget": None,
+        "budget_series": [],
+        "dead": False,
     }
 
 
@@ -98,6 +101,13 @@ def apply_event(view: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
         view["radius_series"].append(
             {"step": payload.get("step"), "radius": payload.get("achieved_radius")}
         )
+    elif event_type in {"budget_changed", "credit_issued", "progress_confirmed", "agent_died"}:
+        balance = payload.get("balance")
+        if isinstance(balance, (int, float)) and not isinstance(balance, bool):
+            view["budget"] = balance
+            view["budget_series"].append({"seq": event.get("seq"), "balance": balance})
+        if event_type == "agent_died":
+            view["dead"] = True
     return view
 
 

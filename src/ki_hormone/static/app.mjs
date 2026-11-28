@@ -9,6 +9,10 @@ const TYPE_LABEL = {
   run_resumed: "weiter",
   run_finished: "Lauf beendet",
   agent_action: "Modell",
+  budget_changed: "Budget",
+  credit_issued: "Kredit",
+  progress_confirmed: "bestätigt",
+  agent_died: "Tod",
 };
 
 const square = document.querySelector("#square");
@@ -238,6 +242,56 @@ function drawChart() {
   ctx.fill();
 }
 
+function drawBudget() {
+  const canvas = document.querySelector("#budget-chart");
+  if (!canvas) return;
+  const fitted = fitCanvas(canvas);
+  const ctx = fitted.ctx;
+  const width = fitted.width;
+  const height = fitted.height;
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = "#221e18";
+  ctx.fillRect(0, 0, width, height);
+  const pad = { left: 64, right: 12, top: 16, bottom: 28 };
+  const series = view.budget_series || [];
+  const values = series.map((point) => point.balance).filter((value) => typeof value === "number");
+  const yMax = Math.max(1, ...values) * 1.08;
+  const xMax = Math.max(1, series.length - 1);
+  const xOf = (index) => pad.left + ((width - pad.left - pad.right) * index) / xMax;
+  const yOf = (balance) => pad.top + (height - pad.top - pad.bottom) * (1 - balance / yMax);
+  ctx.strokeStyle = "rgba(243,234,215,0.25)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad.left, pad.top);
+  ctx.lineTo(pad.left, height - pad.bottom);
+  ctx.lineTo(width - pad.right, height - pad.bottom);
+  ctx.stroke();
+  ctx.fillStyle = "#b3a894";
+  ctx.font = "12px ui-monospace, Menlo, Consolas, monospace";
+  ctx.fillText("0", 8, height - pad.bottom + 4);
+  ctx.fillText(String(Math.round(yMax)), 4, pad.top + 8);
+  if (series.length === 0) {
+    ctx.fillStyle = "#b3a894";
+    ctx.fillText("noch kein Konto", pad.left + 8, height / 2);
+    return;
+  }
+  ctx.strokeStyle = "#a56b2b";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  series.forEach((point, index) => {
+    const x = xOf(index);
+    const y = yOf(point.balance);
+    if (index === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  const last = series[series.length - 1];
+  ctx.fillStyle = view.dead ? "#b4332a" : "#f3ead7";
+  ctx.beginPath();
+  ctx.arc(xOf(series.length - 1), yOf(last.balance), 4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function renderTicker() {
   tickerEl.replaceChildren();
   const labels = [...view.ticker].reverse();
@@ -256,6 +310,7 @@ function renderTicker() {
 function render() {
   drawSquare();
   drawChart();
+  drawBudget();
   renderTicker();
   bestEl.textContent = formatRadius(view.best_radius);
   currentEl.textContent = formatRadius(view.current_radius);
@@ -283,6 +338,8 @@ function render() {
     : "—";
   modelEl.textContent = view.model || "—";
   tokensEl.textContent = view.provider ? String(view.tokens_used) : "—";
+  const budgetEl = document.querySelector("#budget");
+  budgetEl.textContent = view.budget === null || view.budget === undefined ? "—" : String(view.budget);
   remainingEl.textContent = view.remaining_requests === null || view.remaining_requests === undefined
     ? "—"
     : `${view.remaining_requests} Anfragen, ${view.remaining_tokens} Tokens`;
@@ -296,7 +353,12 @@ function render() {
     paused: "Pause",
     finished: mode === "replay"
       ? "Wiedergabe beendet"
-      : (view.finish_reason === "provider_daily_limit" ? "Tageslimit" : "beendet"),
+      : ({
+          provider_daily_limit: "Tageslimit",
+          agent_died: "tot",
+          unaffordable: "zu teuer",
+          missing_usage: "ohne Tokenzahl",
+        }[view.finish_reason] || "beendet"),
   }[view.status] || view.status;
   const detail = view.n ? ` · n=${view.n} · ${view.generator || ""}` : "";
   statusEl.textContent = statusText + detail;

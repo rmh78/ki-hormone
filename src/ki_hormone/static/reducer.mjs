@@ -32,6 +32,9 @@ export function newView() {
     limits_are_placeholders: null,
     finish_reason: null,
     detail: null,
+    budget: null,
+    budget_series: [],
+    dead: false,
   };
 }
 
@@ -97,6 +100,17 @@ export function applyEvent(view, event) {
       step: defined(payload.step, null),
       radius: defined(payload.achieved_radius, null),
     });
+  } else if (
+    eventType === "budget_changed"
+    || eventType === "credit_issued"
+    || eventType === "progress_confirmed"
+    || eventType === "agent_died"
+  ) {
+    if (typeof payload.balance === "number") {
+      view.budget = payload.balance;
+      view.budget_series.push({ seq: defined(event.seq, null), balance: payload.balance });
+    }
+    if (eventType === "agent_died") view.dead = true;
   }
   return view;
 }
