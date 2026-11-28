@@ -37,10 +37,20 @@ N MUST nach einer Folge ohne vom Prüfer angenommene Verbesserung höher sein al
 - **THEN** ist N höher als nach zwanzig angenommenen Verbesserungen vom selben Startwert
 
 ### Requirement: Serotonin folgt der Absicherung
-sat MUST ein EMA mit Gewicht 0.05 über den Indikator der Held-out-Bestätigung sein und bei 0.5 starten. Ohne Held-out-Auswertung MUST der Indikator 0 sein. S MUST sich danach um höchstens 0.01 in Richtung des neuen sat bewegen, ohne über sat hinaus. Die Geduld `5 + round(20 * S)` MUST im Ereignis stehen.
+sat MUST ein EMA mit Gewicht 0.05 über den Indikator einer Held-out-Auswertung sein und bei 0.5 starten. Eine Auswertung MUST den Indikator auf 1 setzen, wenn sie bestätigt, und auf 0, wenn sie nicht bestätigt. Ohne Auswertung MUST sat unverändert bleiben. S MUST sich in jedem Schritt um höchstens 0.01 in Richtung sat bewegen, ohne über sat hinaus. Die Geduld `5 + round(20 * S)` MUST im Ereignis stehen.
 
 #### Scenario: Ohne Absicherung
-- **WHEN** ein Schritt keine Held-out-Bestätigung hat
+- **WHEN** ein Schritt keine Held-out-Auswertung hat
+- **THEN** bleibt sat unverändert
+- **AND** S bewegt sich um höchstens 0.01 auf das bestehende sat zu
+
+#### Scenario: Ohne Auswertung
+- **WHEN** ein Schritt keine Held-out-Auswertung hat
+- **THEN** bleibt sat unverändert
+- **AND** S bewegt sich um höchstens 0.01 auf das bestehende sat zu
+
+#### Scenario: Auswertung ohne Bestätigung
+- **WHEN** der Held-out-Satz die Verbesserung nicht bestätigt
 - **THEN** sinkt sat
 - **AND** S bewegt sich um höchstens 0.01 darauf zu
 
@@ -48,6 +58,10 @@ sat MUST ein EMA mit Gewicht 0.05 über den Indikator der Held-out-Bestätigung 
 - **WHEN** der Held-out-Satz die Verbesserung bestätigt
 - **THEN** steigt sat
 - **AND** S bewegt sich um höchstens 0.01 darauf zu
+
+#### Scenario: Trockene Schritte zwischen Bestätigungen
+- **WHEN** zwei bestätigte Auswertungen durch viele Schritte ohne Auswertung getrennt sind
+- **THEN** sinkt S in keinem dieser Schritte
 
 ### Requirement: Acetylcholin folgt dem Fehler
 A MUST steigen, wenn der Betrag des Vorhersagefehlers strikt über dem Fehler-EMA liegt, und sonst fallen. Das EMA MUST bei 0 starten, Gewicht 0.1 haben und erst nach dem Vergleich nachziehen.

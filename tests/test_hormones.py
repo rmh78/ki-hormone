@@ -44,7 +44,7 @@ def _step(state: HormoneState, **kwargs) -> None:
     values = {
         "gain": 0.0,
         "improved": False,
-        "holdout_confirmed": False,
+        "holdout_confirmed": None,
         "budget": 80_000,
         "previous_budget": 80_000,
         "start_budget": 100_000,
@@ -103,8 +103,9 @@ def test_serotonin_tracks_holdout_confirmation_slowly():
     assert confirmed.s - 0.5 <= 0.01 + 1e-12
 
     unevaluated = HormoneState()
-    _step(unevaluated, holdout_confirmed=False)
-    assert unevaluated.sat == pytest.approx(missed.sat)
+    _step(unevaluated, holdout_confirmed=None)
+    assert unevaluated.sat == pytest.approx(0.5)
+    assert unevaluated.s == pytest.approx(0.5)
 
 
 def test_acetylcholine_rises_only_when_the_error_exceeds_its_mean():
@@ -143,7 +144,7 @@ def test_the_same_history_yields_the_same_states():
     right = HormoneState()
     script = [
         {"gain": 0.02, "improved": True, "holdout_confirmed": True, "budget": 90_000, "previous_budget": 100_000},
-        {"gain": 0.0, "improved": False, "holdout_confirmed": False, "budget": 20_000, "previous_budget": 90_000},
+        {"gain": 0.0, "improved": False, "holdout_confirmed": None, "budget": 20_000, "previous_budget": 90_000},
         {"gain": 0.0, "improved": True, "holdout_confirmed": False, "budget": 20_000, "previous_budget": 20_000},
     ]
     for item in script:
@@ -199,6 +200,16 @@ def test_step1_has_no_hormone_state_and_a_model_run_does_not_change_proposals(tm
     assert SECRET not in path.read_text(encoding="utf-8")
 
 
+def test_a_dry_step_after_confirmation_leaves_sat_unchanged(tmp_path: Path):
+    transport = ScriptedTransport([_response(BASE, 40), _response(BASE, 40)])
+    _result, events, _path = _run(tmp_path, _gemini(transport), steps=2)
+    hormones = [event["payload"] for event in events if event["type"] == "hormone_state"]
+    assert hormones[0]["sat"] > 0.5
+    assert hormones[1]["sat"] == pytest.approx(hormones[0]["sat"])
+    assert hormones[1]["s"] >= hormones[0]["s"] - 1e-12
+    assert sum(event["type"] == "holdout_checked" for event in events) == 1
+
+
 def test_holdout_failure_does_not_relieve_cortisol_or_raise_serotonin(tmp_path: Path):
     transport = ScriptedTransport([_response(TINY, 30)])
     _result, events, _path = _run(
@@ -213,6 +224,26 @@ def test_holdout_failure_does_not_relieve_cortisol_or_raise_serotonin(tmp_path: 
     assert hormone["payload"]["c"] == pytest.approx(0.5)
     holdout = next(event for event in events if event["type"] == "holdout_checked")
     assert holdout["payload"]["confirmed"] is False
+
+
+def test_confirmed_holdouts_between_dry_steps_do_not_lower_serotonin():
+    state = HormoneState()
+    seen = [state.s]
+    for _ in range(30):
+        _step(state, holdout_confirmed=None)
+        seen.append(state.s)
+    _step(state, gain=0.02, improved=True, holdout_confirmed=True)
+    seen.append(state.s)
+    sat_after_first = state.sat
+    for _ in range(30):
+        _step(state, holdout_confirmed=None)
+        seen.append(state.s)
+        assert state.sat == pytest.approx(sat_after_first)
+    _step(state, gain=0.01, improved=True, holdout_confirmed=True)
+    seen.append(state.s)
+    assert all(later >= earlier - 1e-12 for earlier, later in zip(seen, seen[1:]))
+    assert state.s > 0.5
+    assert state.sat > sat_after_first
 
 
 def test_a_death_before_holdout_does_not_count_as_confirmation(tmp_path: Path):
@@ -238,7 +269,8 @@ def test_a_death_before_holdout_does_not_count_as_confirmation(tmp_path: Path):
     assert any(event["type"] == "agent_died" for event in events)
     assert not any(event["type"] == "holdout_checked" for event in events)
     hormone = next(event for event in events if event["type"] == "hormone_state")
-    assert hormone["payload"]["s"] < 0.5
+    assert hormone["payload"]["sat"] == pytest.approx(0.5)
+    assert hormone["payload"]["s"] == pytest.approx(0.5)
     assert hormone["payload"]["c"] > 0.5
 
 

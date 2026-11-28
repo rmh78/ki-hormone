@@ -52,7 +52,7 @@ class HormoneState:
         *,
         gain: float,
         improved: bool,
-        holdout_confirmed: bool,
+        holdout_confirmed: bool | None,
         budget: int,
         previous_budget: int,
         start_budget: int,
@@ -73,8 +73,9 @@ class HormoneState:
             self.a = _clip(self.a - A_STEP, 0.0, 1.0)
         self.error_ema = self.error_ema + ERROR_WEIGHT * (absolute - self.error_ema)
 
-        indicator = 1.0 if holdout_confirmed else 0.0
-        self.sat = self.sat + SAT_WEIGHT * (indicator - self.sat)
+        if holdout_confirmed is not None:
+            indicator = 1.0 if holdout_confirmed else 0.0
+            self.sat = self.sat + SAT_WEIGHT * (indicator - self.sat)
         self.s = _clip(_toward(self.s, self.sat, S_CAP), 0.0, 1.0)
 
         change = 0.0

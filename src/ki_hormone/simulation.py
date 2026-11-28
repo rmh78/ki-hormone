@@ -183,7 +183,7 @@ def run_simulation(
         if hasattr(generator, "payer"):
             generator.payer = _Reservation(account, log)
 
-    def observe(gain: float, improved: bool, holdout_confirmed: bool) -> None:
+    def observe(gain: float, improved: bool, holdout_confirmed: bool | None) -> None:
         nonlocal previous_budget
         if hormones is None or account is None:
             return
@@ -214,7 +214,7 @@ def run_simulation(
             centers = [(float(x), float(y)) for x, y in generator.propose(state)]
         except LlmFailure as failure:
             log.emit("agent_action", failure.action)
-            observe(0.0, False, False)
+            observe(0.0, False, None)
             if failure.fatal == "agent_died" and account is not None:
                 _die(log, account.balance)
                 reason = "agent_died"
@@ -295,7 +295,7 @@ def run_simulation(
                 },
             )
         died_now = account is not None and account.balance <= 0
-        holdout_confirmed = False
+        holdout_confirmed: bool | None = None
         if account is not None and adopted and not died_now:
             radii = holdout_radii(config.n)
             confirmed = holdout_confirms(config.n, verdict.achieved_radius)
