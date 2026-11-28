@@ -8,7 +8,7 @@ OpenSpec ist `@fission-ai/openspec` **2.2.0** (npm-Dist-Tag `latest` und GitHub-
 
 - Dauerhafte Specs von Schritt 1: `openspec/specs/`
 - Erledigter Vorschlag: `openspec/changes/archive/2026-11-28-s1-verifier-live-view/`
-- Nur spezifiziert, nicht umgesetzt: `openspec/changes/s2-ollama-baseline/`, `s3-token-budget/`, `s4-hormones/`, `s5-generations-archive/`
+- Nur spezifiziert, nicht umgesetzt: `openspec/changes/s2-llm-baseline/`, `s3-token-budget/`, `s4-hormones/`, `s5-generations-archive/`
 
 ## Start auf einem MacBook
 
@@ -55,7 +55,7 @@ openspec validate --all --strict
 
 ## Noch nicht gebaut
 
-Die Schritte S2 bis S5 sind Änderungsvorschläge und werden in diesem Stand nicht ausgeführt: lokales Ollama ohne Hormone, Tokenbudget, die fünf Hormone mit den Kontrollbedingungen, dann QD-Archiv und Generationen aus Stamm, Familie und Agent.
+Die Schritte S2 bis S5 sind Änderungsvorschläge und werden in diesem Stand nicht ausgeführt. S2 plant als Standard die kostenlose Groq-API mit `openai/gpt-oss-20b`; Ollama mit `llama3.2:3b` oder `gemma4:e4b` bleibt die lokale Alternative. Danach kommen Tokenbudget, die fünf Hormone mit den Kontrollbedingungen, dann QD-Archiv und Generationen aus Stamm, Familie und Agent. Gemini Free Tier ist als möglicher zweiter Stamm vorgemerkt.
 
 ## Annahmen
 

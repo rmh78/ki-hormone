@@ -54,3 +54,11 @@ Die Zahl der Migranten MUST `floor(Generationsgröße * 0.05 + 0.5)` sein. Diese
 #### Scenario: Größe 8
 - **WHEN** die Voreinstellung von 8 Agenten gilt
 - **THEN** ist die Migrantenzahl 0
+
+### Requirement: Vorgesehene Stammquellen
+Die zwei Stämme MUST konfigurierbare Quellen haben. Ungesetzt MUST der erste Stamm Groq mit `openai/gpt-oss-20b` und der zweite Stamm Gemini Free Tier sein. Dieser Schritt MUST für Gemini keinen API-Aufruf, kein Limit und keinen Schlüssel festlegen.
+
+#### Scenario: Voreingestellte Paarung
+- **WHEN** ein Generationenlauf ohne gesetzte Stammquellen startet
+- **THEN** heißen die Quellen Groq mit `openai/gpt-oss-20b` und Gemini Free Tier
+- **AND** es geht keine Anfrage an Gemini hinaus

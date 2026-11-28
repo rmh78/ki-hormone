@@ -17,7 +17,7 @@ Ein Agent MUST mit einem positiven ganzzahligen Startbudget beginnen. Die Vorein
 Jeder ausgeführte Modellaufruf MUST die gemeldete Summe aus Prompt- und Antwort-Tokens abbuchen. Ein Aufruf, dessen Kosten das Restbudget übersteigen, MUST nicht ausgeführt werden.
 
 #### Scenario: Bezahlbarer Aufruf
-- **WHEN** Ollama 120 Tokens meldet und das Konto höher steht
+- **WHEN** die API-Antwort in `usage` 120 Tokens meldet und das Konto höher steht
 - **THEN** sinkt das Konto um 120
 
 #### Scenario: Zu teurer Aufruf
@@ -59,6 +59,19 @@ Die Nachprüfung MUST jede Koordinate auf das nächste Vielfache von `1e-6` rund
 - **WHEN** die gerundete Lage den letzten bestätigten Radius nicht übertrifft
 - **THEN** wird der Sofortkredit abgezogen
 - **AND** die Bestmarke ist wieder die letzte bestätigte Lage
+
+### Requirement: Tagesgrenze als Knappheit
+Die konfigurierbare Tagesgrenze des Modellanbieters MUST weitere Modellaufrufe sperren, solange sie ausgeschöpft ist, auch wenn das interne Budget noch positiv ist. Diese Sperre MUST das interne Budget nicht auf null setzen und MUST nicht für sich den Tod auslösen. Ein Minutenlimit MUST mit Backoff überbrückt werden. Ungesetzt MUST die Tagesgrenze 200000 Tokens und 1000 Anfragen betragen.
+
+#### Scenario: Tageslimit bei positivem Konto
+- **WHEN** die Tagesgrenze erreicht ist und das interne Budget positiv bleibt
+- **THEN** geht kein weiterer Modellaufruf hinaus
+- **AND** das Konto bleibt positiv
+- **AND** es gibt kein `agent_died` allein deshalb
+
+#### Scenario: Minutenlimit
+- **WHEN** nur das Minutenlimit erreicht ist
+- **THEN** wartet der Lauf mit Backoff und darf danach erneut anfragen
 
 ### Requirement: Tod bei null
 Erreicht das Konto 0, MUST der Agent sterben und MUST keine weiteren Tokens ausgeben. Ein Ereignis `agent_died` MUST den Tod tragen.
