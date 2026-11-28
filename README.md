@@ -2,7 +2,7 @@
 
 Forschungsexperiment: erfindende Agenten sollen später künstliche Hormone als langsamen inneren Zustand bekommen. Zuerst steht die Aufgabe, und die ist die Kreispackung gleich großer Kreise im Einheitsquadrat. Fortschritt stellt nur ein automatischer Prüfer fest. Ein Mensch und ein Sprachmodell verteilen kein Futter.
 
-Dieser Stand umfasst Prüfer, Live-Ansicht, Modellerzeuger und Tokenbudget. Er läuft lokal, ohne GPU. Zufallskandidaten, eine einfache lokale Verbesserung oder ein Sprachmodell suchen, der Prüfer urteilt, der Browser zeigt den Lauf. Das Konto gilt nur für Modellerzeuger.
+Dieser Stand umfasst Prüfer, Live-Ansicht, Modellerzeuger und Tokenbudget. Er läuft lokal, ohne GPU. Zufallskandidaten, eine einfache lokale Verbesserung oder ein Sprachmodell suchen, der Prüfer urteilt, der Browser zeigt den Lauf. Das Konto gilt für Modellerzeuger. Der Gruppenvergleich kann dem lokalen Erzeuger zusätzlich feste Schrittkosten geben.
 
 OpenSpec ist `@fission-ai/openspec` **2.2.0** (npm-Dist-Tag `latest` und GitHub-Release `v2.2.0` vom 24. November 2026). Das Repository wurde mit dieser Version initialisiert, eine ältere Struktur gab es nicht.
 
@@ -31,6 +31,16 @@ In der Ansicht:
 - Ein zweiter Browser auf derselben Adresse sieht denselben Lauf, auch wenn er erst mittendrin geöffnet wird. Die Ansicht sagt `du hast gestartet` oder `zuschauen`. Schließen eines Fensters beendet den Lauf nicht.
 - Die Referenz bleibt leer. Ein selbst geprüfter Radius von [packomania.com/csq](https://www.packomania.com/csq/) erscheint als Linie in der Kurve. Es ist kein Rekord hinterlegt.
 - Ein gespeichertes Protokoll lässt sich laden und mit Abspielen, Pause und Zum Ende wiedergeben. Dieselbe Faltung wie im Live-Lauf baut den Zustand auf. Der Erzeuger läuft dabei nicht noch einmal.
+
+## Vergleich
+
+Vom Repo-Wurzelverzeichnis:
+
+```bash
+python -m ki_hormone.compare
+```
+
+Der Befehl schreibt `docs/results/group-comparison.md`. Beide Konfigurationen nutzen n=5 und dieselben 100 Seeds in H, P und K. Die Knappheit startet mit Budget 5000, kostet 97 Tokens pro lokalem Schritt und läuft höchstens 150 Schritte. Die Referenz startet mit Budget 100000, ohne Schrittkosten, und läuft höchstens 80 Schritte.
 
 ## Tests
 

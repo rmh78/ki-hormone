@@ -36,6 +36,7 @@ class RunConfig:
     budget_tokens: int | None = None
     tokens_per_unit: int | None = None
     group: str | None = None
+    local_step_cost: int = 0
 
 
 @dataclass
@@ -152,6 +153,19 @@ def _die(log: EventLog, balance: int) -> None:
     log.emit("agent_died", {"balance": balance})
 
 
+def _local_step_cost(
+    config: RunConfig,
+    generator: CandidateGenerator,
+    account: TokenAccount | None,
+) -> int:
+    """Feste Kosten nur für den lokalen Erzeuger. 0 lässt das Konto unberührt."""
+    if account is None or config.local_step_cost <= 0:
+        return 0
+    if not hasattr(generator, "sigma0"):
+        return 0
+    return config.local_step_cost
+
+
 def run_simulation(
     config: RunConfig,
     log: EventLog,
@@ -164,6 +178,12 @@ def run_simulation(
         raise ValueError("steps must be positive")
     if config.group not in (None, *GROUPS):
         raise ValueError("group must be H, P, or K")
+    if (
+        isinstance(config.local_step_cost, bool)
+        or not isinstance(config.local_step_cost, int)
+        or config.local_step_cost < 0
+    ):
+        raise ValueError("local_step_cost must be a non-negative integer")
 
     rng = Random(config.seed)
     best_centers: list[Point] | None = None
@@ -271,9 +291,20 @@ def run_simulation(
             _die(log, account.balance)
             reason = "agent_died"
             break
+        step_cost = _local_step_cost(config, generator, account)
+        if account is not None and step_cost > account.balance:
+            _die(log, account.balance)
+            reason = "agent_died"
+            break
         state.step = step
         prepare()
         before_call = account.balance if account is not None else 0
+        if account is not None and step_cost:
+            account.debit(step_cost)
+            log.emit(
+                "budget_changed",
+                {"balance": account.balance, "delta": -step_cost, "reason": "local_step"},
+            )
         try:
             centers = [(float(x), float(y)) for x, y in generator.propose(state)]
         except LlmFailure as failure:
