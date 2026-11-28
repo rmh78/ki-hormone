@@ -48,6 +48,14 @@ python -m ki_hormone.calibrate
 
 auf den Seeds 1000 bis 1099, nur für Gruppe K, so dass etwa die Hälfte überlebt.
 
+## Wechselnde Welt
+
+```bash
+python -m ki_hormone.shifting
+```
+
+Der Befehl schreibt `docs/results/regime-comparison.md` und `docs/results/regime-hormones.svg`. Die Nahrung dafür sucht dieselbe Regel wie die Kalibrierung, auf den Seeds 1000 bis 1099, mit Obergrenze 200 und den zwei Regimen. Das Ergebnis steht in `docs/results/regime-calibration.md`. Ein Live-Lauf nutzt die Regime, damit die Kurven den Wechsel als senkrechte Linie zeigen. Die Voreinstellung der Nahrung bleibt 10000.
+
 ## Replikation
 
 ```bash

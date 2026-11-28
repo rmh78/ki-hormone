@@ -1,5 +1,5 @@
 import { followLiveRun, reconnectDelay } from "./connection.mjs";
-import { applyEvent, budgetFrame, fold, newView } from "./reducer.mjs";
+import { applyEvent, budgetFrame, fold, newView, switchIndexes } from "./reducer.mjs";
 
 const TYPE_LABEL = {
   run_started: "Lauf gestartet",
@@ -16,6 +16,7 @@ const TYPE_LABEL = {
   holdout_checked: "Held-out",
   hormone_state: "Hormone",
   agent_died: "Tod",
+  regime_changed: "Wechsel",
 };
 
 const square = document.querySelector("#square");
@@ -184,6 +185,19 @@ function markOverlaps(ctx, viewState, mapX, mapY) {
   ctx.restore();
 }
 
+function drawSwitchLines(ctx, xs, top, bottom) {
+  ctx.save();
+  ctx.strokeStyle = "rgba(243,234,215,0.75)";
+  ctx.lineWidth = 1;
+  for (const x of xs) {
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, bottom);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawChart() {
   const fitted = fitCanvas(chart);
   const ctx = fitted.ctx;
@@ -195,11 +209,25 @@ function drawChart() {
   const pad = { left: 48, right: 12, top: 16, bottom: 28 };
   const series = view.radius_series || [];
   const values = series.map((point) => point.radius).filter((value) => typeof value === "number");
-  let yMax = Math.max(0.05, ...values, referenceRadius || 0);
-  yMax *= 1.15;
-  const xMax = Math.max(1, ...series.map((point) => point.step || 0));
+  const finite = values.filter((value) => Number.isFinite(value));
+  let yMin = Math.min(0, ...finite);
+  let yMax = Math.max(0.05, ...finite, referenceRadius || 0);
+  if (yMin === 0) {
+    yMax *= 1.15;
+  } else {
+    const band = (yMax - yMin) * 0.08;
+    yMin -= band;
+    yMax += band;
+  }
+  const switchSteps = (view.switches || [])
+    .map((mark) => mark.step)
+    .filter((step) => typeof step === "number");
+  const xMax = Math.max(1, ...series.map((point) => point.step || 0), ...switchSteps);
   const xOf = (step) => pad.left + ((width - pad.left - pad.right) * step) / xMax;
-  const yOf = (radius) => pad.top + (height - pad.top - pad.bottom) * (1 - radius / yMax);
+  const yOf = (radius) => {
+    const span = yMax - yMin || 1;
+    return pad.top + (height - pad.top - pad.bottom) * (1 - (radius - yMin) / span);
+  };
 
   ctx.strokeStyle = "rgba(243,234,215,0.25)";
   ctx.lineWidth = 1;
@@ -211,7 +239,7 @@ function drawChart() {
 
   ctx.fillStyle = "#b3a894";
   ctx.font = "12px ui-monospace, Menlo, Consolas, monospace";
-  ctx.fillText("0", 8, height - pad.bottom + 4);
+  ctx.fillText(yMin === 0 ? "0" : yMin.toFixed(3), 8, height - pad.bottom + 4);
   ctx.fillText(yMax.toFixed(3), 4, pad.top + 8);
 
   if (referenceRadius !== null && Number.isFinite(referenceRadius)) {
@@ -225,6 +253,13 @@ function drawChart() {
     ctx.stroke();
     ctx.restore();
   }
+
+  drawSwitchLines(
+    ctx,
+    switchSteps.map((step) => xOf(step)),
+    pad.top,
+    height - pad.bottom,
+  );
 
   if (series.length === 0) {
     ctx.fillStyle = "#b3a894";
@@ -317,6 +352,12 @@ function drawBudget() {
   ctx.beginPath();
   ctx.arc(xOf(series.length - 1), yOf(last.balance), 4, 0, Math.PI * 2);
   ctx.fill();
+  drawSwitchLines(
+    ctx,
+    switchIndexes(view.switches, series).map((index) => xOf(index)),
+    pad.top,
+    height - pad.bottom,
+  );
 }
 
 const HORMONE_COLORS = {
@@ -389,6 +430,12 @@ function drawHormones() {
     });
     ctx.stroke();
   }
+  drawSwitchLines(
+    ctx,
+    switchIndexes(view.switches, series).map((index) => xOf(index)),
+    pad.top,
+    height - pad.bottom,
+  );
 }
 
 function renderTicker() {
