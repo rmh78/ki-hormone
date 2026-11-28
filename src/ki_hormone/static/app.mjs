@@ -13,6 +13,7 @@ const TYPE_LABEL = {
   credit_issued: "Kredit",
   progress_confirmed: "bestätigt",
   holdout_checked: "Held-out",
+  hormone_state: "Hormone",
   agent_died: "Tod",
 };
 
@@ -314,6 +315,78 @@ function drawBudget() {
   ctx.fill();
 }
 
+const HORMONE_COLORS = {
+  d: "#e0b15a",
+  n: "#7eb6d9",
+  s: "#8fbf7f",
+  a: "#c4a3d4",
+  c: "#d47a6a",
+};
+
+function drawHormones() {
+  const canvas = document.querySelector("#hormone-chart");
+  if (!canvas) return;
+  const fitted = fitCanvas(canvas);
+  const ctx = fitted.ctx;
+  const width = fitted.width;
+  const height = fitted.height;
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = "#221e18";
+  ctx.fillRect(0, 0, width, height);
+  const pad = { left: 36, right: 8, top: 6, bottom: 12 };
+  const series = view.hormone_series || [];
+  const samples = [];
+  for (const point of series) {
+    for (const key of ["d", "n", "s", "a", "c"]) {
+      if (typeof point[key] === "number") samples.push(point[key]);
+    }
+  }
+  let yMin = samples.length ? Math.min(...samples) : 0;
+  let yMax = samples.length ? Math.max(...samples) : 1;
+  if (yMax - yMin < 0.04) {
+    const mid = (yMin + yMax) / 2;
+    yMin = mid - 0.02;
+    yMax = mid + 0.02;
+  }
+  const band = (yMax - yMin) * 0.15;
+  yMin -= band;
+  yMax += band;
+  const xMax = Math.max(1, series.length - 1);
+  const xOf = (index) => pad.left + ((width - pad.left - pad.right) * index) / xMax;
+  const yOf = (value) => {
+    const span = yMax - yMin || 1;
+    return pad.top + (height - pad.top - pad.bottom) * (1 - (value - yMin) / span);
+  };
+  ctx.strokeStyle = "rgba(243,234,215,0.25)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad.left, pad.top);
+  ctx.lineTo(pad.left, height - pad.bottom);
+  ctx.lineTo(width - pad.right, height - pad.bottom);
+  ctx.stroke();
+  ctx.fillStyle = "#b3a894";
+  ctx.font = "10px ui-monospace, Menlo, Consolas, monospace";
+  ctx.fillText(yMax.toFixed(2), 2, pad.top + 8);
+  ctx.fillText(yMin.toFixed(2), 2, height - pad.bottom);
+  if (series.length === 0) {
+    ctx.fillText("noch keine Hormone", pad.left + 8, height / 2);
+    return;
+  }
+  for (const key of ["d", "n", "s", "a", "c"]) {
+    ctx.strokeStyle = HORMONE_COLORS[key];
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    series.forEach((point, index) => {
+      const value = typeof point[key] === "number" ? point[key] : 0;
+      const x = xOf(index);
+      const y = yOf(value);
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+}
+
 function renderTicker() {
   tickerEl.replaceChildren();
   const labels = [...view.ticker].reverse();
@@ -333,6 +406,7 @@ function render() {
   drawSquare();
   drawChart();
   drawBudget();
+  drawHormones();
   renderTicker();
   bestEl.textContent = formatRadius(view.best_radius);
   currentEl.textContent = formatRadius(view.current_radius);
@@ -362,6 +436,22 @@ function render() {
   tokensEl.textContent = view.provider ? String(view.tokens_used) : "—";
   const budgetEl = document.querySelector("#budget");
   budgetEl.textContent = view.budget === null || view.budget === undefined ? "—" : String(view.budget);
+  const hormoneLegend = document.querySelector("#hormone-legend");
+  if (hormoneLegend) {
+    const current = view.hormones;
+    const num = (value) => (typeof value === "number" ? value.toFixed(2) : "—");
+    hormoneLegend.replaceChildren();
+    for (const [key, label] of [["d", "D"], ["n", "N"], ["s", "S"], ["a", "A"], ["c", "C"]]) {
+      const item = document.createElement("span");
+      const swatch = document.createElement("i");
+      swatch.style.background = HORMONE_COLORS[key];
+      item.append(swatch, document.createTextNode(`${label} ${current ? num(current[key]) : "—"}`));
+      hormoneLegend.append(item);
+    }
+    const patience = document.createElement("span");
+    patience.textContent = `Geduld ${view.patience ?? "—"}`;
+    hormoneLegend.append(patience);
+  }
   const holdoutEl = document.querySelector("#holdout");
   if (holdoutEl) {
     if (Array.isArray(view.holdout_radii) && view.holdout_radii.length) {

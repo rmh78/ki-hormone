@@ -46,6 +46,10 @@ def new_view() -> dict[str, Any]:
         "holdout_radii": None,
         "holdout_candidate": None,
         "holdout_confirmed": None,
+        "hormones": None,
+        "hormone_series": [],
+        "sat": None,
+        "patience": None,
         "dead": False,
     }
 
@@ -124,6 +128,19 @@ def apply_event(view: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
             view["holdout_confirmed"] = payload.get("confirmed")
         if event_type == "agent_died":
             view["dead"] = True
+    elif event_type == "hormone_state":
+        point = {
+            "seq": event.get("seq"),
+            "d": payload.get("d"),
+            "n": payload.get("n"),
+            "s": payload.get("s"),
+            "a": payload.get("a"),
+            "c": payload.get("c"),
+        }
+        view["hormones"] = point
+        view["hormone_series"].append(point)
+        view["sat"] = payload.get("sat")
+        view["patience"] = payload.get("patience")
     return view
 
 
