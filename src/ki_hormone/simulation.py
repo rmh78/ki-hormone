@@ -7,9 +7,10 @@ import time
 from dataclasses import dataclass
 from random import Random
 
-from ki_hormone.budget import DEFAULT_BUDGET, DEFAULT_TOKENS_PER_UNIT, TokenAccount, hidden_passes
+from ki_hormone.budget import DEFAULT_BUDGET, DEFAULT_TOKENS_PER_UNIT, TokenAccount
 from ki_hormone.events import EventLog
 from ki_hormone.generators import CandidateGenerator, SearchState
+from ki_hormone.holdout import holdout_confirms, holdout_radii
 from ki_hormone.llm import LlmFailure
 from ki_hormone.verifier import TOLERANCE, VerifierInputError, verify
 
@@ -78,15 +79,6 @@ def _centers_json(centers: list[Point]) -> list[list[float]]:
     return [[x, y] for x, y in centers]
 
 
-def _token_count(action: dict | None) -> int | None:
-    if not isinstance(action, dict):
-        return None
-    value = action.get("totalTokenCount")
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        return None
-    return value
-
-
 def _open_account(config: RunConfig, generator: CandidateGenerator) -> TokenAccount | None:
     """Schritt 1 bleibt ohne Konto. Ein Modellerzeuger bekommt das Standardkonto."""
     if not callable(getattr(generator, "quote_tokens", None)):
@@ -96,8 +88,56 @@ def _open_account(config: RunConfig, generator: CandidateGenerator) -> TokenAcco
     return TokenAccount(balance=balance, tokens_per_unit=per_unit)
 
 
-def _die(log: EventLog) -> None:
-    log.emit("agent_died", {"balance": 0})
+class _Reservation:
+    """Zieht die Reservierung vor dem Call ab und bucht den Rest danach zurück."""
+
+    def __init__(self, account: TokenAccount, log: EventLog) -> None:
+        self.account = account
+        self.log = log
+
+    def begin(self, amount: int) -> bool:
+        if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+            return False
+        if amount > self.account.balance:
+            return False
+        self.account.debit(amount)
+        self.log.emit(
+            "budget_changed",
+            {"balance": self.account.balance, "delta": -amount, "reason": "reserve", "reserved": amount},
+        )
+        return True
+
+    def settle(self, reserved: int, actual: int | None) -> None:
+        before = self.account.balance
+        reported: int | None = None
+        if isinstance(actual, int) and not isinstance(actual, bool) and actual >= 0:
+            reported = actual
+            refund = reserved - actual
+            if refund > 0:
+                self.account.balance += refund
+            elif refund < 0:
+                self.account.balance -= min(-refund, self.account.balance)
+        self.log.emit(
+            "budget_changed",
+            {
+                "balance": self.account.balance,
+                "delta": self.account.balance - before,
+                "reason": "settle",
+                "reserved": reserved,
+                "actual": reported,
+            },
+        )
+
+    def release(self, reserved: int) -> None:
+        self.account.balance += reserved
+        self.log.emit(
+            "budget_changed",
+            {"balance": self.account.balance, "delta": reserved, "reason": "release", "reserved": reserved},
+        )
+
+
+def _die(log: EventLog, balance: int) -> None:
+    log.emit("agent_died", {"balance": balance})
 
 
 def run_simulation(
@@ -135,45 +175,32 @@ def run_simulation(
     log.emit("run_started", started)
     if account is not None:
         log.emit("budget_changed", {"balance": account.balance, "delta": 0, "reason": "open"})
+        if hasattr(generator, "payer"):
+            generator.payer = _Reservation(account, log)
     reason = "completed"
     for step in range(1, config.steps + 1):
         if control is not None and not control.wait_until_running():
             reason = "stopped"
             break
-        if account is not None and account.balance == 0:
-            _die(log)
+        if account is not None and account.balance <= 0:
+            _die(log, account.balance)
             reason = "agent_died"
             break
-        if account is not None:
-            quote = generator.quote_tokens()
-            if not account.can_pay(quote):
-                reason = "unaffordable"
-                break
         state.step = step
         try:
             centers = [(float(x), float(y)) for x, y in generator.propose(state)]
         except LlmFailure as failure:
             log.emit("agent_action", failure.action)
+            if failure.fatal == "agent_died" and account is not None:
+                _die(log, account.balance)
+                reason = "agent_died"
+                break
             if failure.fatal:
                 reason = failure.fatal
                 break
             continue
         action = getattr(generator, "last_action", None)
-        if account is not None:
-            cost = _token_count(action)
-            if cost is None or cost > account.balance:
-                if action:
-                    log.emit("agent_action", action)
-                reason = "unaffordable" if cost is not None else "missing_usage"
-                break
-            account.debit(cost)
-            if action:
-                log.emit("agent_action", action)
-            log.emit(
-                "budget_changed",
-                {"balance": account.balance, "delta": -cost, "reason": "debit"},
-            )
-        elif action:
+        if action:
             log.emit("agent_action", action)
         log.emit(
             "candidate_proposed",
@@ -187,23 +214,14 @@ def run_simulation(
         adopted = verdict.valid and (
             best_radius is None or verdict.achieved_radius > best_radius + TOLERANCE
         )
-        kept = adopted
         reward = 0
         immediate = 0
         pending = 0
-        paid = 0
-        claw = 0
         if account is not None and adopted:
             reward = account.reward_for(verdict.achieved_radius)
             if reward:
                 immediate, pending = account.issue_credit(reward)
-            if hidden_passes(centers, account.confirmed_radius):
-                paid = account.confirm()
-                account.remember(verdict.achieved_radius, centers)
-                kept = True
-            else:
-                claw = account.reject()
-                kept = False
+            account.remember(verdict.achieved_radius, centers)
         log.emit(
             "candidate_evaluated",
             {
@@ -220,36 +238,25 @@ def run_simulation(
                 ],
                 "reference_radius": verdict.reference_radius,
                 "tolerance": verdict.tolerance,
-                "is_best": kept,
+                "is_best": adopted,
             },
         )
         if account is not None and reward:
-            credit_balance = account.balance - paid if kept else account.balance + claw
             log.emit(
                 "credit_issued",
                 {
-                    "balance": credit_balance,
+                    "balance": account.balance,
                     "reward": reward,
                     "immediate": immediate,
                     "pending": pending,
                 },
             )
-        if account is not None and adopted and not kept:
-            log.emit(
-                "budget_changed",
-                {"balance": account.balance, "delta": -claw, "reason": "clawback"},
-            )
-        if kept:
+        if adopted:
             previous = best_radius
             best_centers = centers
             best_radius = verdict.achieved_radius
             state.best_centers = centers
             state.best_radius = best_radius
-            if account is not None:
-                log.emit(
-                    "progress_confirmed",
-                    {"balance": account.balance, "paid": paid, "radius": best_radius},
-                )
             log.emit(
                 "improvement",
                 {
@@ -259,10 +266,30 @@ def run_simulation(
                     "centers": _centers_json(centers),
                 },
             )
-        if account is not None and account.balance == 0:
-            _die(log)
+        if account is not None and account.balance <= 0:
+            _die(log, account.balance)
             reason = "agent_died"
             break
+        if account is not None and adopted:
+            radii = holdout_radii(config.n)
+            confirmed = holdout_confirms(config.n, verdict.achieved_radius)
+            log.emit(
+                "holdout_checked",
+                {
+                    "balance": account.balance,
+                    "radii": radii,
+                    "candidate_radius": verdict.achieved_radius,
+                    "confirmed": confirmed,
+                },
+            )
+            if confirmed:
+                paid = account.confirm()
+                log.emit(
+                    "progress_confirmed",
+                    {"balance": account.balance, "paid": paid, "radius": best_radius},
+                )
+            else:
+                account.expire_pending()
         if config.interval_s > 0:
             time.sleep(config.interval_s)
     log.emit(

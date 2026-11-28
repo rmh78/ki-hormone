@@ -42,6 +42,10 @@ def new_view() -> dict[str, Any]:
         "detail": None,
         "budget": None,
         "budget_series": [],
+        "opening_budget": None,
+        "holdout_radii": None,
+        "holdout_candidate": None,
+        "holdout_confirmed": None,
         "dead": False,
     }
 
@@ -101,14 +105,51 @@ def apply_event(view: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
         view["radius_series"].append(
             {"step": payload.get("step"), "radius": payload.get("achieved_radius")}
         )
-    elif event_type in {"budget_changed", "credit_issued", "progress_confirmed", "agent_died"}:
+    elif event_type in {
+        "budget_changed",
+        "credit_issued",
+        "progress_confirmed",
+        "holdout_checked",
+        "agent_died",
+    }:
         balance = payload.get("balance")
         if isinstance(balance, (int, float)) and not isinstance(balance, bool):
             view["budget"] = balance
             view["budget_series"].append({"seq": event.get("seq"), "balance": balance})
+            if event_type == "budget_changed" and payload.get("reason") == "open":
+                view["opening_budget"] = balance
+        if event_type == "holdout_checked":
+            view["holdout_radii"] = payload.get("radii")
+            view["holdout_candidate"] = payload.get("candidate_radius")
+            view["holdout_confirmed"] = payload.get("confirmed")
         if event_type == "agent_died":
             view["dead"] = True
     return view
+
+
+def budget_frame(series: list[dict[str, Any]], opening: Any) -> dict[str, Any]:
+    """Achse über die sichtbaren Kontostände. Null und Start nur, wenn sie darin liegen."""
+    values = [
+        point["balance"]
+        for point in series
+        if isinstance(point.get("balance"), (int, float)) and not isinstance(point.get("balance"), bool)
+    ]
+    if not values:
+        return {"yMin": 0.0, "yMax": 1.0, "showDeath": True, "showStart": False}
+    y_min = float(min(values))
+    y_max = float(max(values))
+    if y_max == y_min:
+        y_min -= 1.0
+        y_max += 1.0
+    pad = (y_max - y_min) * 0.12
+    y_min -= pad
+    y_max += pad
+
+    def inside(value: float) -> bool:
+        return y_min <= value <= y_max
+
+    show_start = isinstance(opening, (int, float)) and not isinstance(opening, bool) and inside(float(opening))
+    return {"yMin": y_min, "yMax": y_max, "showDeath": inside(0.0), "showStart": show_start}
 
 
 def fold(events: list[dict[str, Any]]) -> dict[str, Any]:

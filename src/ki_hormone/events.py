@@ -26,6 +26,7 @@ RESERVED_TYPES = (
     "budget_changed",
     "credit_issued",
     "progress_confirmed",
+    "holdout_checked",
     "agent_died",
     "hormone_state",
     "birth",

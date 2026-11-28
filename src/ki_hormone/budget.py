@@ -1,25 +1,19 @@
-"""Tokenkonto. Nur der Prüfer füllt es, und bei null stirbt der Agent.
-
-Die versteckte Nachprüfung rundet Koordinaten, ohne dass der Agent die
-gerundeten Punkte oder ihre Toleranz sieht.
-"""
+"""Tokenkonto. Nur der Prüfer füllt es. Eine unbezahlbare Reservierung ist der Tod."""
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_EVEN
-
-from ki_hormone.verifier import achieved_radius
+from decimal import Decimal, ROUND_FLOOR
 
 DEFAULT_BUDGET = 100_000
 DEFAULT_TOKENS_PER_UNIT = 10_000
-HIDDEN_QUANTUM = Decimal("0.000001")
-HIDDEN_TOLERANCE = 1e-12
+IMMEDIATE_SHARE = 75
 BUDGET_EVENT_TYPES = (
     "budget_changed",
     "credit_issued",
     "progress_confirmed",
+    "holdout_checked",
     "agent_died",
 )
 
@@ -29,7 +23,6 @@ class TokenAccount:
     balance: int = DEFAULT_BUDGET
     tokens_per_unit: int = DEFAULT_TOKENS_PER_UNIT
     pending: int = 0
-    held_credit: int = 0
     confirmed_radius: float | None = None
     confirmed_centers: list[tuple[float, float]] | None = None
 
@@ -66,9 +59,8 @@ class TokenAccount:
         return reward_tokens(delta, self.tokens_per_unit)
 
     def issue_credit(self, reward: int) -> tuple[int, int]:
-        immediate = reward * 25 // 100
+        immediate = reward * IMMEDIATE_SHARE // 100
         self.pending = reward - immediate
-        self.held_credit = immediate
         self.balance += immediate
         return immediate, self.pending
 
@@ -76,15 +68,10 @@ class TokenAccount:
         paid = self.pending
         self.balance += paid
         self.pending = 0
-        self.held_credit = 0
         return paid
 
-    def reject(self) -> int:
-        claw = min(self.held_credit, self.balance)
-        self.balance -= claw
+    def expire_pending(self) -> None:
         self.pending = 0
-        self.held_credit = 0
-        return claw
 
     def remember(self, radius: float, centers: list[tuple[float, float]]) -> None:
         self.confirmed_radius = radius
@@ -99,18 +86,3 @@ def reward_tokens(delta_r: float, tokens_per_unit: int) -> int:
         return 0
     amount = Decimal(str(delta_r)) * Decimal(tokens_per_unit)
     return int(amount.to_integral_value(rounding=ROUND_FLOOR))
-
-
-def round_hidden(value: float) -> float:
-    """Nächstes Vielfache von 1e-6, Gleichstand zur geraden Seite."""
-    quantized = Decimal(str(value)).quantize(HIDDEN_QUANTUM, rounding=ROUND_HALF_EVEN)
-    return float(quantized)
-
-
-def hidden_passes(centers: list[tuple[float, float]], confirmed_radius: float | None) -> bool:
-    """Prüft die gerundete Lage. Die gerundeten Punkte verlassen diese Funktion nicht."""
-    rounded = [(round_hidden(x), round_hidden(y)) for x, y in centers]
-    radius = achieved_radius(rounded)
-    if confirmed_radius is None:
-        return radius >= -HIDDEN_TOLERANCE
-    return radius > confirmed_radius + HIDDEN_TOLERANCE
