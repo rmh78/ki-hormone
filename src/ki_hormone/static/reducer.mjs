@@ -7,6 +7,7 @@ export function newView() {
     n: null,
     seed: null,
     generator: null,
+    group: null,
     status: "idle",
     best_radius: null,
     best_centers: null,
@@ -89,6 +90,7 @@ export function applyEvent(view, event) {
     fresh.n = defined(payload.n, null);
     fresh.seed = defined(payload.seed, null);
     fresh.generator = defined(payload.generator, null);
+    fresh.group = defined(payload.group, null);
     fresh.status = "running";
     fresh.event_count = 1;
     fresh.last_seq = defined(event.seq, 1);

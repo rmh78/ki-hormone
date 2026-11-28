@@ -13,6 +13,15 @@ from ki_hormone.generators import CandidateGenerator, SearchState
 from ki_hormone.holdout import holdout_confirms, holdout_radii
 from ki_hormone.hormones import HormoneState
 from ki_hormone.llm import LlmFailure
+from ki_hormone.policy import (
+    GROUPS,
+    DebitWindow,
+    energy_temperature,
+    local_sigma,
+    model_temperature,
+    policy_view,
+    should_restart,
+)
 from ki_hormone.verifier import TOLERANCE, VerifierInputError, verify
 
 Point = tuple[float, float]
@@ -26,6 +35,7 @@ class RunConfig:
     interval_s: float = 0.0
     budget_tokens: int | None = None
     tokens_per_unit: int | None = None
+    group: str | None = None
 
 
 @dataclass
@@ -81,8 +91,9 @@ def _centers_json(centers: list[Point]) -> list[list[float]]:
 
 
 def _open_account(config: RunConfig, generator: CandidateGenerator) -> TokenAccount | None:
-    """Schritt 1 bleibt ohne Konto. Ein Modellerzeuger bekommt das Standardkonto."""
-    if not callable(getattr(generator, "quote_tokens", None)):
+    """Schritt 1 bleibt ohne Konto. Ein Modellerzeuger oder eine Gruppe bekommt das Standardkonto."""
+    metered = callable(getattr(generator, "quote_tokens", None))
+    if config.group is None and not metered:
         return None
     balance = DEFAULT_BUDGET if config.budget_tokens is None else config.budget_tokens
     per_unit = DEFAULT_TOKENS_PER_UNIT if config.tokens_per_unit is None else config.tokens_per_unit
@@ -151,6 +162,8 @@ def run_simulation(
         raise ValueError("n must be from 5 to 30")
     if config.steps < 1:
         raise ValueError("steps must be positive")
+    if config.group not in (None, *GROUPS):
+        raise ValueError("group must be H, P, or K")
 
     rng = Random(config.seed)
     best_centers: list[Point] | None = None
@@ -169,6 +182,7 @@ def run_simulation(
         "generator": generator.name,
         "steps_planned": config.steps,
         "tolerance": TOLERANCE,
+        "group": config.group,
     }
     if account is not None:
         started["budget"] = account.balance
@@ -177,11 +191,57 @@ def run_simulation(
     hormones = HormoneState() if account is not None else None
     start_budget = account.balance if account is not None else 0
     previous_budget = start_budget
+    window = DebitWindow()
+    dry_steps = 0
     temperature = getattr(generator, "temperature", None)
+    sigma: float | None = None
     if account is not None:
         log.emit("budget_changed", {"balance": account.balance, "delta": 0, "reason": "open"})
         if hasattr(generator, "payer"):
             generator.payer = _Reservation(account, log)
+
+    def note_debit(before: int) -> None:
+        if account is None:
+            return
+        window.add(max(0, before - account.balance))
+
+    def mark_outcome(adopted_now: bool) -> None:
+        nonlocal dry_steps
+        if config.group is None:
+            return
+        dry_steps = 0 if adopted_now else dry_steps + 1
+
+    def prepare() -> None:
+        nonlocal temperature, sigma, dry_steps
+        state.restart = False
+        state.include_history = False
+        if hasattr(generator, "force_restart"):
+            generator.force_restart = False
+        if hormones is None or config.group is None or account is None:
+            temperature = getattr(generator, "temperature", None)
+            sigma = None
+            return
+        view = policy_view(hormones, config.group)
+        base = energy_temperature(account.balance, start_budget, energy_rule=config.group != "K")
+        restart = should_restart(dry_steps, view.patience, best_centers is not None)
+        if restart:
+            dry_steps = 0
+        if hasattr(generator, "sigma0"):
+            generator.restart_probability = 0.0
+            generator.force_restart = restart
+            sigma = local_sigma(view, base, generator.sigma0)
+            generator.sigma = sigma
+            temperature = base
+        elif hasattr(generator, "temperature"):
+            temperature = model_temperature(view, base, group=config.group)
+            generator.temperature = temperature
+            sigma = None
+        else:
+            temperature = base
+            sigma = None
+        if hasattr(generator, "temperature"):
+            state.restart = restart
+            state.include_history = best_centers is not None and not restart
 
     def observe(gain: float, improved: bool, holdout_confirmed: bool | None) -> None:
         nonlocal previous_budget
@@ -198,6 +258,8 @@ def run_simulation(
         previous_budget = account.balance
         payload = hormones.payload()
         payload["temperature"] = temperature
+        payload["sigma"] = sigma
+        payload["mu"] = window.mu
         log.emit("hormone_state", payload)
 
     reason = "completed"
@@ -210,11 +272,15 @@ def run_simulation(
             reason = "agent_died"
             break
         state.step = step
+        prepare()
+        before_call = account.balance if account is not None else 0
         try:
             centers = [(float(x), float(y)) for x, y in generator.propose(state)]
         except LlmFailure as failure:
             log.emit("agent_action", failure.action)
+            note_debit(before_call)
             observe(0.0, False, None)
+            mark_outcome(False)
             if failure.fatal == "agent_died" and account is not None:
                 _die(log, account.balance)
                 reason = "agent_died"
@@ -223,6 +289,7 @@ def run_simulation(
                 reason = failure.fatal
                 break
             continue
+        note_debit(before_call)
         action = getattr(generator, "last_action", None)
         if action:
             log.emit("agent_action", action)
@@ -318,6 +385,7 @@ def run_simulation(
             else:
                 account.expire_pending()
         observe(gain, adopted, holdout_confirmed)
+        mark_outcome(adopted)
         if died_now and account is not None:
             _die(log, account.balance)
             reason = "agent_died"

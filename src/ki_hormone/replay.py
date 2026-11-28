@@ -15,6 +15,7 @@ def new_view() -> dict[str, Any]:
         "n": None,
         "seed": None,
         "generator": None,
+        "group": None,
         "status": "idle",
         "best_radius": None,
         "best_centers": None,
@@ -68,6 +69,7 @@ def apply_event(view: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
         fresh["n"] = payload.get("n")
         fresh["seed"] = payload.get("seed")
         fresh["generator"] = payload.get("generator")
+        fresh["group"] = payload.get("group")
         fresh["status"] = "running"
         fresh["event_count"] = 1
         fresh["last_seq"] = event.get("seq", 1)

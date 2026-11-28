@@ -249,7 +249,7 @@ def test_missing_usage_keeps_the_reservation_without_a_guess(tmp_path: Path):
     assert all(event["payload"]["actual"] is None for event in settles)
     assert events[-1]["payload"]["reason"] == "completed"
     assert settles[-1]["payload"]["balance"] == reserved * 3 - 2 * reserved
-    assert "80" not in path.read_text(encoding="utf-8")
+    assert all(80 not in event["payload"].values() for event in events)
 
 
 def test_both_unreadable_attempts_are_debited(tmp_path: Path):

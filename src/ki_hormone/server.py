@@ -51,6 +51,7 @@ def _parse_start(data: dict) -> RunConfig | str:
         steps = data["steps"]
         generator_name = data["generator"]
         interval_ms = data.get("interval_ms", 40)
+        group = data.get("group", "H")
     except KeyError as exc:
         return f"missing field {exc.args[0]}"
     if isinstance(n, bool) or not isinstance(n, int) or not 5 <= n <= 30:
@@ -61,6 +62,8 @@ def _parse_start(data: dict) -> RunConfig | str:
         return "steps must be an integer from 1 to 10000"
     if generator_name not in {"random", "local", "fake", "gemini", "groq", "ollama"}:
         return "generator must be random, local, fake, gemini, groq, or ollama"
+    if group not in {"H", "P", "K"}:
+        return "group must be H, P, or K"
     if isinstance(interval_ms, bool) or not isinstance(interval_ms, (int, float)):
         return "interval_ms must be a number"
     if not 0 <= float(interval_ms) <= 5000:
@@ -70,6 +73,7 @@ def _parse_start(data: dict) -> RunConfig | str:
         seed=seed,
         steps=steps,
         interval_s=float(interval_ms) / 1000.0,
+        group=group,
     )
 
 

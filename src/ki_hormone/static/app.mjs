@@ -483,7 +483,8 @@ function render() {
         }[view.finish_reason] || "beendet"),
   }[view.status] || view.status;
   const detail = view.n ? ` · n=${view.n} · ${view.generator || ""}` : "";
-  statusEl.textContent = statusText + detail;
+  const group = view.group ? ` · ${view.group}` : "";
+  statusEl.textContent = statusText + detail + group;
 }
 
 function showRole(role) {
@@ -531,6 +532,7 @@ function startLive() {
     steps: Number(document.querySelector("#steps").value),
     interval_ms: Number(document.querySelector("#interval").value),
     generator: document.querySelector("#generator").value,
+    group: document.querySelector("#group").value,
   };
   if (!socket || socket.readyState === WebSocket.CLOSING || socket.readyState === WebSocket.CLOSED) {
     connect();
