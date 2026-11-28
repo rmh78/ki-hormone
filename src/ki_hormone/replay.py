@@ -39,6 +39,7 @@ def new_view() -> dict[str, Any]:
         "remaining_tokens": None,
         "limits_are_placeholders": None,
         "finish_reason": None,
+        "detail": None,
     }
 
 
@@ -79,6 +80,7 @@ def apply_event(view: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
         if isinstance(payload.get("totalTokenCount"), (int, float)) and not isinstance(payload.get("totalTokenCount"), bool):
             view["last_tokens"] = payload["totalTokenCount"]
             view["tokens_used"] += payload["totalTokenCount"]
+        view["detail"] = payload.get("detail") if payload.get("outcome") == "error" else None
     elif event_type == "candidate_evaluated":
         view["highlight"] = False
         view["current_step"] = payload.get("step")

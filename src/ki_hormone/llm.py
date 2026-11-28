@@ -24,13 +24,15 @@ from ki_hormone.limits import (
     UsageLedger,
 )
 
-GEMINI_MODEL = "gemini-3.6-flash"
+GEMINI_MODEL = "gemini-3.1-flash-lite"
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 GROQ_MODEL = "openai/gpt-oss-20b"
 GROQ_BASE = "https://api.groq.com/openai/v1"
 OLLAMA_MODEL = "llama3.2:3b"
 OLLAMA_BASE = "http://127.0.0.1:11434"
 DEFAULT_TEMPERATURE = 0.7
+TRANSIENT_STATUSES = frozenset({500, 502, 503, 504})
+MAX_TRANSIENT_RETRIES = 3
 HORMONE_WORDS = ("Dopamin", "Noradrenalin", "Serotonin", "Acetylcholin", "Cortisol")
 
 
@@ -116,6 +118,49 @@ def _retry_after(headers: dict[str, str]) -> float | None:
         return float(raw)
     except ValueError:
         return None
+
+
+def _resolved_model(provider: str, explicit: str | None) -> str:
+    if explicit:
+        return explicit
+    if provider == "groq":
+        return _env_model("GROQ_MODEL", GROQ_MODEL)
+    if provider == "ollama":
+        return OLLAMA_MODEL
+    return _env_model("GEMINI_MODEL", GEMINI_MODEL)
+
+
+def _env_model(name: str, default: str) -> str:
+    chosen = os.environ.get(name, "").strip()
+    return chosen or default
+
+
+def http_error_detail(status: int, body: Any, secret: str) -> str:
+    """HTTP-Status plus error.status und error.message. Nie Header, nie den Schlüssel."""
+    code = ""
+    message = ""
+    if isinstance(body, dict):
+        error = body.get("error")
+        if isinstance(error, dict):
+            raw_status = error.get("status")
+            raw_message = error.get("message")
+            if isinstance(raw_status, str):
+                code = raw_status.strip()
+            if isinstance(raw_message, str):
+                message = raw_message.strip()
+        elif isinstance(error, str):
+            message = error.strip()
+    if code and message:
+        text = f"{status} {code}: {message}"
+    elif message:
+        text = f"{status}: {message}"
+    elif code:
+        text = f"{status} {code}"
+    else:
+        text = str(status)
+    if secret:
+        text = text.replace(secret, "")
+    return " ".join(text.split())[:500]
 
 
 def _prompt(n: int) -> str:
@@ -212,28 +257,28 @@ class LlmGenerator:
         limits: ProviderLimits | None,
     ) -> None:
         if self.provider == "gemini":
-            self.model = model or GEMINI_MODEL
+            self.model = _resolved_model(self.provider, model)
             self.base_url = (base_url or GEMINI_BASE).rstrip("/")
             self.api_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")
             self.limits = limits or GEMINI_PLACEHOLDERS
             if not self.api_key:
                 raise MissingApiKey("GEMINI_API_KEY")
         elif self.provider == "groq":
-            self.model = model or GROQ_MODEL
+            self.model = _resolved_model(self.provider, model)
             self.base_url = (base_url or GROQ_BASE).rstrip("/")
             self.api_key = api_key if api_key is not None else os.environ.get("GROQ_API_KEY", "")
             self.limits = limits or GROQ_TABLE
             if not self.api_key:
                 raise MissingApiKey("GROQ_API_KEY")
         elif self.provider == "ollama":
-            self.model = model or OLLAMA_MODEL
+            self.model = _resolved_model(self.provider, model)
             if self.model != OLLAMA_MODEL:
                 raise ValueError("ollama model must be llama3.2:3b")
             self.base_url = (base_url or OLLAMA_BASE).rstrip("/")
             self.api_key = ""
             self.limits = limits or ProviderLimits(60, 10_000, 10_000_000, False)
         else:
-            self.model = model or GEMINI_MODEL
+            self.model = _resolved_model("gemini", model)
             self.base_url = "http://fake.invalid"
             self.api_key = ""
             self.limits = limits or ProviderLimits(120, 100, 20_000, True)
@@ -254,7 +299,7 @@ class LlmGenerator:
                 last_error = "unreadable"
                 if attempt == 0:
                     continue
-                self.last_action = self._action("error")
+                self.last_action = self._action("error", detail="unreadable")
                 raise LlmFailure(self.last_action) from None
             self.last_action = self._action("ok", usage)
             return centers
@@ -268,6 +313,7 @@ class LlmGenerator:
             raise LlmFailure(action, fatal="provider_daily_limit")
         self.ledger.pace()
         short_retries = 0
+        transient_retries = 0
         while True:
             self.ledger.mark_sent()
             try:
@@ -295,8 +341,20 @@ class LlmGenerator:
                     raise LlmFailure(action, fatal="provider_daily_limit")
                 self.ledger.pace()
                 continue
+            if result.status in TRANSIENT_STATUSES:
+                if transient_retries >= MAX_TRANSIENT_RETRIES:
+                    self._raise_http(result)
+                delay = min(60.0, float(2**transient_retries))
+                self.clock.sleep(delay + 0.01)
+                transient_retries += 1
+                if self.ledger.day_exhausted():
+                    action = self._action("error", detail="provider_daily_limit")
+                    self.last_action = action
+                    raise LlmFailure(action, fatal="provider_daily_limit")
+                self.ledger.pace()
+                continue
             if result.status >= 400:
-                raise ValueError("http")
+                self._raise_http(result)
             text, usage = self._parse(result.body)
             self.ledger.add_tokens(usage["totalTokenCount"])
             return text, usage
@@ -320,6 +378,12 @@ class LlmGenerator:
         completion = int(body["eval_count"])
         return text, {"totalTokenCount": prompt_tokens + completion, "promptTokenCount": prompt_tokens, "candidatesTokenCount": completion}
 
+    def _raise_http(self, result: HttpResult) -> None:
+        detail = http_error_detail(result.status, result.body, self.api_key)
+        action = self._action("error", detail=detail)
+        self.last_action = action
+        raise LlmFailure(action, fatal="provider_error")
+
     def _action(self, outcome: str, usage: dict[str, int] | None = None, detail: str | None = None) -> dict[str, Any]:
         action: dict[str, Any] = {
             "provider": self.provider,
@@ -334,6 +398,8 @@ class LlmGenerator:
         if usage is not None:
             action.update(usage)
         if detail:
+            if self.api_key:
+                detail = detail.replace(self.api_key, "")
             action["detail"] = detail
         return _public_action(action)
 

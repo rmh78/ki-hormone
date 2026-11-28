@@ -48,3 +48,45 @@ def test_javascript_fold_matches_python(tmp_path):
     javascript_view = json.loads(completed.stdout)
     assert javascript_view == python_view
     assert python_view["event_count"] == len(events)
+
+
+def test_error_detail_folds_the_same_in_python_and_javascript(tmp_path):
+    path = tmp_path / "detail.jsonl"
+    rows = [
+        {
+            "seq": 1,
+            "run_id": "detail",
+            "type": "agent_action",
+            "payload": {
+                "provider": "gemini",
+                "model": "gemini-3.1-flash-lite",
+                "outcome": "error",
+                "detail": "503 UNAVAILABLE: This model is currently experiencing high demand",
+            },
+        },
+        {
+            "seq": 2,
+            "run_id": "detail",
+            "type": "agent_action",
+            "payload": {
+                "provider": "gemini",
+                "model": "gemini-custom-test",
+                "outcome": "ok",
+                "totalTokenCount": 12,
+            },
+        },
+    ]
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    error_view = fold(read_jsonl(path)[:1])
+    assert error_view["detail"] == "503 UNAVAILABLE: This model is currently experiencing high demand"
+    assert error_view["model"] == "gemini-3.1-flash-lite"
+    python_view = fold(read_jsonl(path))
+    completed = subprocess.run(
+        ["node", str(ROOT / "tests" / "fold_cli.mjs"), str(path)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert json.loads(completed.stdout) == python_view
+    assert python_view["detail"] is None
+    assert python_view["model"] == "gemini-custom-test"
