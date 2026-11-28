@@ -197,8 +197,8 @@ def test_local_restart_is_not_a_small_shift(tmp_path: Path):
 
 def test_group_comparison_reports_mean_and_spread():
     rows = summarize(steps=4)
-    assert [row.group for row in rows] == ["H", "P", "K"]
-    assert len(rows) == 3
+    assert [row.group for row in rows] == ["H", "P", "K", "H2", "P2"]
+    assert len(rows) == 5
     for row in rows:
         assert row.steps_mean == pytest.approx(4)
         assert row.death_rate == pytest.approx(0)

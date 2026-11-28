@@ -98,10 +98,10 @@ Ein Lauf ohne Gruppe MUST die Temperatur, die Streuung, die Neustarts und die vo
 - **AND** die Geduld steht nur im Ereignis
 
 ### Requirement: Drei Gruppen
-Ein Lauf MUST eine der Gruppen H, P oder K tragen können. H MUST die geloggten Zustände in die Politik lesen und die Energie-Regel anwenden. P MUST die Zustände weiter berechnen und loggen, die Politik MUST überall 0.5 lesen, und die Energie-Regel MUST an bleiben. K MUST die Temperatur auf 0.3 festsetzen und die Energie-Regel auslassen. Dieselbe Gruppe, derselbe Seed und derselbe Erzeuger MUST dieselben Mittelpunkte ergeben.
+Ein Lauf MUST eine der Gruppen H, P, K, H2 oder P2 tragen können. H und H2 MUST die geloggten Zustände in die Politik lesen. P und P2 MUST die Zustände weiter berechnen und loggen, und die Politik MUST überall 0.5 lesen. K MUST die Temperatur auf 0.3 festsetzen und die Energie-Regel auslassen. Dieselbe Gruppe, derselbe Seed und derselbe Erzeuger MUST dieselben Mittelpunkte ergeben, solange das Budget die Entscheidungen nicht ändert.
 
 #### Scenario: Placebo liest 0.5
-- **WHEN** die geloggten Zustände von 0.5 abweichen und die Gruppe P ist
+- **WHEN** die geloggten Zustände von 0.5 abweichen und die Gruppe P oder P2 ist
 - **THEN** entsprechen Streuung, Temperatur und Neustartentscheidung den festen Werten 0.5
 
 #### Scenario: Zustandslos bleibt bei 0.3
@@ -109,10 +109,10 @@ Ein Lauf MUST eine der Gruppen H, P oder K tragen können. H MUST die geloggten 
 - **THEN** bleibt die Temperatur 0.3
 
 ### Requirement: Energie-Regel
-Für H und P MUST die Temperatur-Basis 0.3 sein, wenn das Budget strikt über 40 Prozent des Startbudgets liegt, und 1.0, wenn es auf oder unter dieser Schwelle liegt. Die Reservierung MUST davon unabhängig bleiben.
+Für H, P, H2 und P2 MUST die Temperatur-Basis 0.3 sein, wenn das Budget strikt über 40 Prozent des Startbudgets liegt. Auf oder unter dieser Schwelle MUST sie für H und P 1.0 und für H2 und P2 0.6 sein. Die Reservierung MUST davon unabhängig bleiben.
 
 #### Scenario: Über dem Bedarf
-- **WHEN** das Budget strikt über 40 Prozent des Startbudgets liegt und die Gruppe H oder P ist
+- **WHEN** das Budget strikt über 40 Prozent des Startbudgets liegt und die Gruppe H, P, H2 oder P2 ist
 - **THEN** ist die Temperatur-Basis 0.3
 
 #### Scenario: Auf oder unter dem Bedarf
@@ -127,7 +127,7 @@ Beim lokalen Erzeuger MUST die Streuung `sigma0 * (0.5 + N) * (0.5 + A) * (T / 0
 - **THEN** ist die Streuung das `(0.5 + A)`-fache von 0.035
 
 ### Requirement: Modelltemperatur
-Beim Modellerzeuger MUST die Temperatur für H und P `T + 0.4 * (N - 0.5)` sein, begrenzt auf 0.1 bis 1.2. N MUST der Politikwert sein. K MUST 0.3 verwenden.
+Beim Modellerzeuger MUST die Temperatur für H, P, H2 und P2 `T + 0.4 * (N - 0.5)` sein, begrenzt auf 0.1 bis 1.2. N MUST der Politikwert sein. K MUST 0.3 verwenden.
 
 #### Scenario: Noradrenalin hebt nur die Modelltemperatur
 - **WHEN** die Gruppe H ist, die Basis 0.3 ist und N über 0.5 liegt
@@ -165,11 +165,11 @@ D und C MUST in diesem Schritt Temperatur, Streuung und Neustart nicht ändern. 
 - **THEN** bleiben Streuung, Temperatur und Geduld gleich
 
 ### Requirement: Vergleich der Gruppen
-Der Gruppenvergleich MUST die Konfigurationen Knappheit und Referenz mit dem lokalen Erzeuger ausführen. Beide MUST n=5, die Seeds 0 bis 99 und in H, P und K dieselben Seeds nutzen.
+Der Gruppenvergleich MUST H, P, K, H2 und P2 mit dem lokalen Erzeuger auf den Seeds 0 bis 99 ausführen. Alle fünf MUST n=5, dasselbe Startbudget, dieselben Schrittkosten und dasselbe `tokens_per_unit` nutzen.
 
 #### Scenario: Tabelle
 - **WHEN** der Vergleich läuft
-- **THEN** entstehen die Tabellen Knappheit und Referenz
+- **THEN** entsteht die Tabelle der kalibrierten Knappheit für alle fünf Gruppen
 
 ### Requirement: Simulierte Schrittkosten
 Ein lokaler Schritt mit positiven Schrittkosten MUST diese feste Zahl vor dem Futter abbuchen, wenn das Konto sie deckt. Die Nahrung MUST die bestehende Belohnungsregel bleiben. Schrittkosten 0 MUST das Konto nicht wegen des Schritts senken. Reicht das Konto nicht, MUST der Agent ohne neuen Vorschlag sterben. Ein Zuschlag nach der Streuung MUST nicht entstehen.
@@ -196,24 +196,17 @@ Ein lokaler Schritt mit positiven Schrittkosten MUST diese feste Zahl vor dem Fu
 - **THEN** bleibt das Konto stehen
 
 ### Requirement: Knappheit im Vergleich
-Die Knappheit MUST mit Startbudget 5000, Schrittkosten 97 und höchstens 150 Schritten laufen. Trockene Schritte MUST die Energie-Schwelle erreichen können, und weiteres Austrocknen MUST den Tod erreichen können. Gruppe K MUST dabei auf Temperatur 0.3 bleiben.
+Die Knappheit MUST mit Startbudget 5000, Schrittkosten 97, `tokens_per_unit` 70835 und höchstens 150 Schritten laufen. Trockene Schritte ohne diese Nahrung MUST die Energie-Schwelle erreichen können. Gruppe K MUST dabei auf Temperatur 0.3 bleiben.
 
 #### Scenario: Parameter
 - **WHEN** die Knappheit startet
-- **THEN** ist das Startbudget 5000, die Schrittkosten sind 97 und die Obergrenze ist 150
+- **THEN** ist das Startbudget 5000, die Schrittkosten sind 97, `tokens_per_unit` ist 70835 und die Obergrenze ist 150
 
 #### Scenario: Schwelle und Tod
 - **WHEN** lokale Schritte mit Kosten 97 und ohne Futter bei Budget 5000 weiterlaufen
-- **THEN** erreicht H die Energie-Schwelle
+- **THEN** erreicht H die Energie-Schwelle mit Temperatur 1.0
+- **AND** H2 erreicht sie mit Temperatur 0.6
 - **AND** K bleibt auf Temperatur 0.3
-- **AND** ein späterer Schritt findet kein deckendes Restkonto und der Agent stirbt
-
-### Requirement: Referenz ohne Kosten
-Die Referenz MUST mit Startbudget 100000, Schrittkosten 0 und höchstens 80 Schritten laufen.
-
-#### Scenario: Parameter
-- **WHEN** die Referenz startet
-- **THEN** ist das Startbudget 100000, die Schrittkosten sind 0 und die Obergrenze ist 80
 
 ### Requirement: Kennzahlen der Gruppen
 Jede Gruppe MUST Mittelwert und Stichprobenstreuung von genau vier Maßen nennen: bester bestätigter Held-out-Radius, überlebte Schritte, Todesanteil und Endbudget. Der Todesanteil MUST der Mittelwert von 0 und 1 sein. Weitere Maße MUST nicht hinzukommen.
@@ -223,7 +216,7 @@ Jede Gruppe MUST Mittelwert und Stichprobenstreuung von genau vier Maßen nennen
 - **THEN** liegen genau diese vier Maße als Mittelwert und Streuung vor
 
 ### Requirement: Gepaarte Konfidenzintervalle
-Für H minus P und für P minus K MUST jedes der vier Maße die mittlere gepaarte Differenz und ein 95-Prozent-Bootstrap-Intervall nennen. Das Bootstrap MUST je Kontrast und Maß 10000 Ziehungen mit Zurücklegen aus `random.Random(20261128)` ziehen. Die Grenzen MUST die sortierten Mittel an Index 250 und 9749 sein.
+Für H minus P, P minus K, H2 minus P2 und P2 minus K MUST jedes der vier Maße die mittlere gepaarte Differenz und ein 95-Prozent-Bootstrap-Intervall nennen. Das Bootstrap MUST je Kontrast und Maß 10000 Ziehungen mit Zurücklegen aus `random.Random(20261128)` ziehen. Die Grenzen MUST die sortierten Mittel an Index 250 und 9749 sein.
 
 #### Scenario: Fester Seed
 - **WHEN** dieselbe Differenz zweimal ausgewertet wird
@@ -234,8 +227,48 @@ Für H minus P und für P minus K MUST jedes der vier Maße die mittlere gepaart
 - **THEN** liegen beide Grenzen auf diesem Wert
 
 ### Requirement: Reproduzierbare Tabelle
-`python -m ki_hormone.compare` MUST beide Tabellen und die Intervalle nach `docs/results/group-comparison.md` schreiben. Der README MUST diesen Befehl nennen.
+`python -m ki_hormone.compare` MUST die Tabelle und die Überlebenskurve nach `docs/results/group-comparison.md` und `docs/results/survival.svg` schreiben. Der README MUST diesen Befehl und `python -m ki_hormone.calibrate` nennen.
 
 #### Scenario: Datei
 - **WHEN** der Befehl im Repo-Wurzelverzeichnis läuft
-- **THEN** enthält die Datei Knappheit, Referenz und die Intervalle
+- **THEN** enthält die Tabelle die fünf Gruppen und die vier Kontraste
+- **AND** die Kurve trägt Achsenbeschriftung und Legende
+
+### Requirement: Kalibrierung der Nahrung
+Die Kalibrierung MUST `tokens_per_unit` für Gruppe K auf den Seeds 1000 bis 1099 suchen. Startbudget MUST 5000, Schrittkosten 97, Obergrenze 150 und n=5 sein. Ein Seed MUST als überlebend zählen, wenn der Lauf die Obergrenze erreicht. Gewählt MUST der positive ganzzahlige Wert mit dem kleinsten Abstand zu 50 Überlebenden sein. Bei gleichem Abstand MUST der kleinere Wert gelten. Die Seeds 0 bis 99 MUST in der Suche nicht vorkommen.
+
+#### Scenario: Getrennte Seeds
+- **WHEN** die Kalibrierung läuft
+- **THEN** verwendet sie die Seeds 1000 bis 1099
+- **AND** keinen Seed von 0 bis 99
+
+#### Scenario: Gleicher Abstand
+- **WHEN** zwei Werte gleich weit von 50 Überlebenden entfernt sind
+- **THEN** gilt der kleinere Wert
+
+### Requirement: Festgeschriebener Nahrungswert
+Der Gruppenvergleich MUST `tokens_per_unit` 70835 verwenden. Auf den Kalibrier-Seeds MUST dieser Wert genau 50 von 100 Seeds der Gruppe K überleben lassen.
+
+#### Scenario: Festgeschrieben
+- **WHEN** der Gruppenvergleich die Knappheit startet
+- **THEN** ist `tokens_per_unit` 70835
+
+### Requirement: Milde Knappheit
+H2 MUST dieselben Politikwerte lesen wie H. P2 MUST dieselben festen Werte 0.5 lesen wie P. Auf oder unter 40 Prozent des Startbudgets MUST die Temperatur-Basis von H2 und P2 0.6 sein.
+
+#### Scenario: H2 unter der Schwelle
+- **WHEN** das Budget von H2 auf oder unter 40 Prozent des Startbudgets liegt
+- **THEN** ist die Temperatur-Basis 0.6
+
+#### Scenario: P2 liest 0.5
+- **WHEN** die geloggten Zustände von 0.5 abweichen und die Gruppe P2 ist
+- **THEN** liest die Politik überall 0.5
+- **AND** die Temperatur-Basis auf oder unter der Schwelle ist 0.6
+
+### Requirement: Überlebenskurve
+Die Kurve MUST für jede der fünf Gruppen und für jeden Schritt von 0 bis zur Obergrenze den Anteil der Seeds zeigen, deren abgeschlossene Schritte mindestens dieser Schritt sind. Sie MUST die Achsen beschriften und eine Legende der fünf Gruppen tragen.
+
+#### Scenario: Schritt der noch lebt
+- **WHEN** ein Seed 62 Schritte abgeschlossen hat und danach stirbt
+- **THEN** zählt er beim Anteil von Schritt 62
+- **AND** nicht mehr beim Anteil von Schritt 63

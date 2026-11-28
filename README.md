@@ -40,7 +40,13 @@ Vom Repo-Wurzelverzeichnis:
 python -m ki_hormone.compare
 ```
 
-Der Befehl schreibt `docs/results/group-comparison.md`. Beide Konfigurationen nutzen n=5 und dieselben 100 Seeds in H, P und K. Die Knappheit startet mit Budget 5000, kostet 97 Tokens pro lokalem Schritt und läuft höchstens 150 Schritte. Die Referenz startet mit Budget 100000, ohne Schrittkosten, und läuft höchstens 80 Schritte.
+Der Befehl schreibt `docs/results/group-comparison.md` und `docs/results/survival.svg`. Die Knappheit nutzt n=5, Startbudget 5000, 97 Tokens pro lokalem Schritt, höchstens 150 Schritte und `tokens_per_unit` 70835. Die Seeds 0 bis 99 sind für alle fünf Gruppen dieselben. Diesen Nahrungswert sucht
+
+```bash
+python -m ki_hormone.calibrate
+```
+
+auf den Seeds 1000 bis 1099, nur für Gruppe K, so dass etwa die Hälfte überlebt.
 
 ## Tests
 
