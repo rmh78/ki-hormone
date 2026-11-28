@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass
 from random import Random
 
+from ki_hormone.budget import DEFAULT_BUDGET, DEFAULT_TOKENS_PER_UNIT, TokenAccount, hidden_passes
 from ki_hormone.events import EventLog
 from ki_hormone.generators import CandidateGenerator, SearchState
 from ki_hormone.llm import LlmFailure
@@ -21,6 +22,8 @@ class RunConfig:
     seed: int
     steps: int
     interval_s: float = 0.0
+    budget_tokens: int | None = None
+    tokens_per_unit: int | None = None
 
 
 @dataclass
@@ -75,6 +78,28 @@ def _centers_json(centers: list[Point]) -> list[list[float]]:
     return [[x, y] for x, y in centers]
 
 
+def _token_count(action: dict | None) -> int | None:
+    if not isinstance(action, dict):
+        return None
+    value = action.get("totalTokenCount")
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def _open_account(config: RunConfig, generator: CandidateGenerator) -> TokenAccount | None:
+    """Schritt 1 bleibt ohne Konto. Ein Modellerzeuger bekommt das Standardkonto."""
+    if not callable(getattr(generator, "quote_tokens", None)):
+        return None
+    balance = DEFAULT_BUDGET if config.budget_tokens is None else config.budget_tokens
+    per_unit = DEFAULT_TOKENS_PER_UNIT if config.tokens_per_unit is None else config.tokens_per_unit
+    return TokenAccount(balance=balance, tokens_per_unit=per_unit)
+
+
+def _die(log: EventLog) -> None:
+    log.emit("agent_died", {"balance": 0})
+
+
 def run_simulation(
     config: RunConfig,
     log: EventLog,
@@ -89,6 +114,7 @@ def run_simulation(
     rng = Random(config.seed)
     best_centers: list[Point] | None = None
     best_radius: float | None = None
+    account = _open_account(config, generator)
     state = SearchState(
         n=config.n,
         step=0,
@@ -96,21 +122,33 @@ def run_simulation(
         best_radius=None,
         rng=rng,
     )
-    log.emit(
-        "run_started",
-        {
-            "n": config.n,
-            "seed": config.seed,
-            "generator": generator.name,
-            "steps_planned": config.steps,
-            "tolerance": TOLERANCE,
-        },
-    )
+    started = {
+        "n": config.n,
+        "seed": config.seed,
+        "generator": generator.name,
+        "steps_planned": config.steps,
+        "tolerance": TOLERANCE,
+    }
+    if account is not None:
+        started["budget"] = account.balance
+        started["tokens_per_unit"] = account.tokens_per_unit
+    log.emit("run_started", started)
+    if account is not None:
+        log.emit("budget_changed", {"balance": account.balance, "delta": 0, "reason": "open"})
     reason = "completed"
     for step in range(1, config.steps + 1):
         if control is not None and not control.wait_until_running():
             reason = "stopped"
             break
+        if account is not None and account.balance == 0:
+            _die(log)
+            reason = "agent_died"
+            break
+        if account is not None:
+            quote = generator.quote_tokens()
+            if not account.can_pay(quote):
+                reason = "unaffordable"
+                break
         state.step = step
         try:
             centers = [(float(x), float(y)) for x, y in generator.propose(state)]
@@ -121,7 +159,21 @@ def run_simulation(
                 break
             continue
         action = getattr(generator, "last_action", None)
-        if action:
+        if account is not None:
+            cost = _token_count(action)
+            if cost is None or cost > account.balance:
+                if action:
+                    log.emit("agent_action", action)
+                reason = "unaffordable" if cost is not None else "missing_usage"
+                break
+            account.debit(cost)
+            if action:
+                log.emit("agent_action", action)
+            log.emit(
+                "budget_changed",
+                {"balance": account.balance, "delta": -cost, "reason": "debit"},
+            )
+        elif action:
             log.emit("agent_action", action)
         log.emit(
             "candidate_proposed",
@@ -135,6 +187,23 @@ def run_simulation(
         adopted = verdict.valid and (
             best_radius is None or verdict.achieved_radius > best_radius + TOLERANCE
         )
+        kept = adopted
+        reward = 0
+        immediate = 0
+        pending = 0
+        paid = 0
+        claw = 0
+        if account is not None and adopted:
+            reward = account.reward_for(verdict.achieved_radius)
+            if reward:
+                immediate, pending = account.issue_credit(reward)
+            if hidden_passes(centers, account.confirmed_radius):
+                paid = account.confirm()
+                account.remember(verdict.achieved_radius, centers)
+                kept = True
+            else:
+                claw = account.reject()
+                kept = False
         log.emit(
             "candidate_evaluated",
             {
@@ -151,15 +220,36 @@ def run_simulation(
                 ],
                 "reference_radius": verdict.reference_radius,
                 "tolerance": verdict.tolerance,
-                "is_best": adopted,
+                "is_best": kept,
             },
         )
-        if adopted:
+        if account is not None and reward:
+            credit_balance = account.balance - paid if kept else account.balance + claw
+            log.emit(
+                "credit_issued",
+                {
+                    "balance": credit_balance,
+                    "reward": reward,
+                    "immediate": immediate,
+                    "pending": pending,
+                },
+            )
+        if account is not None and adopted and not kept:
+            log.emit(
+                "budget_changed",
+                {"balance": account.balance, "delta": -claw, "reason": "clawback"},
+            )
+        if kept:
             previous = best_radius
             best_centers = centers
             best_radius = verdict.achieved_radius
             state.best_centers = centers
             state.best_radius = best_radius
+            if account is not None:
+                log.emit(
+                    "progress_confirmed",
+                    {"balance": account.balance, "paid": paid, "radius": best_radius},
+                )
             log.emit(
                 "improvement",
                 {
@@ -169,6 +259,10 @@ def run_simulation(
                     "centers": _centers_json(centers),
                 },
             )
+        if account is not None and account.balance == 0:
+            _die(log)
+            reason = "agent_died"
+            break
         if config.interval_s > 0:
             time.sleep(config.interval_s)
     log.emit(

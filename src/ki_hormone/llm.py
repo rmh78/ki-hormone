@@ -369,8 +369,13 @@ class LlmGenerator:
             usage = body.get("usage") or {}
             if "prompt_tokens" not in usage or "completion_tokens" not in usage:
                 raise ValueError("missing usage")
-            total = int(usage.get("total_tokens", usage["prompt_tokens"] + usage["completion_tokens"]))
-            return text, {"totalTokenCount": total, "promptTokenCount": int(usage["prompt_tokens"]), "candidatesTokenCount": int(usage["completion_tokens"])}
+            prompt_tokens = int(usage["prompt_tokens"])
+            completion_tokens = int(usage["completion_tokens"])
+            return text, {
+                "totalTokenCount": prompt_tokens + completion_tokens,
+                "promptTokenCount": prompt_tokens,
+                "candidatesTokenCount": completion_tokens,
+            }
         text = body["message"]["content"]
         if "prompt_eval_count" not in body or "eval_count" not in body:
             raise ValueError("missing usage")
@@ -437,6 +442,23 @@ class LlmGenerator:
             "options": {"temperature": self.temperature},
         }
 
+    def quote_tokens(self) -> int | None:
+        """Preis des nächsten abrechenbaren Aufrufs, wenn er schon feststeht.
+
+        Ein echter Netztransport hat keinen Preis vor der Antwort. None heißt
+        dann: der Aufruf darf starten, solange das Konto positiv ist.
+        """
+        transport = self.transport
+        if isinstance(transport, FakeGeminiTransport):
+            return 80 + 10 * (transport.calls + 1)
+        if isinstance(transport, ScriptedTransport):
+            for item in transport.results:
+                if isinstance(item, HttpResult) and item.status == 200:
+                    priced = _priced_tokens(item.body, self.provider)
+                    if priced is not None:
+                        return priced
+        return None
+
 
 def recorded_centers(n: int, step: int) -> list[list[float]]:
     centers: list[list[float]] = []
@@ -476,6 +498,30 @@ class FakeGeminiTransport(Transport):
         text = payload["contents"][0]["parts"][0]["text"]
         n = int(text.split("exactly ", 1)[1].split(" ", 1)[0])
         return gemini_response(n, self.calls, total_tokens=80 + 10 * self.calls)
+
+
+def _priced_tokens(body: Any, provider: str) -> int | None:
+    if not isinstance(body, dict):
+        return None
+    if provider in {"gemini", "fake"}:
+        usage = body.get("usageMetadata")
+        if isinstance(usage, dict) and "totalTokenCount" in usage and not isinstance(usage["totalTokenCount"], bool):
+            return int(usage["totalTokenCount"])
+        return None
+    if provider == "groq":
+        usage = body.get("usage")
+        if (
+            isinstance(usage, dict)
+            and "prompt_tokens" in usage
+            and "completion_tokens" in usage
+            and not isinstance(usage["prompt_tokens"], bool)
+            and not isinstance(usage["completion_tokens"], bool)
+        ):
+            return int(usage["prompt_tokens"]) + int(usage["completion_tokens"])
+        return None
+    if "prompt_eval_count" in body and "eval_count" in body:
+        return int(body["prompt_eval_count"]) + int(body["eval_count"])
+    return None
 
 
 def build_generator(name: str, **options: Any):

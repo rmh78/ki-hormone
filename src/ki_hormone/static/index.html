@@ -11,7 +11,7 @@
     <div class="brand">
       <span class="mark" aria-hidden="true"></span>
       <div>
-        <p class="eyebrow">Schritt 1 · ohne Modell</p>
+        <p class="eyebrow">Schritt 3 · Tokenbudget</p>
         <h1>Kreispackung im Einheitsquadrat</h1>
       </div>
     </div>
@@ -69,6 +69,10 @@
           <strong id="remaining">—</strong>
         </div>
         <div class="wide">
+          <span>Budget</span>
+          <strong id="budget">—</strong>
+        </div>
+        <div class="wide">
           <span>Meldung</span>
           <strong id="llm-detail">—</strong>
         </div>
@@ -91,6 +95,12 @@
               </label>
             </div>
             <canvas id="chart" width="640" height="220" aria-label="Verlauf des besten Radius"></canvas>
+          </div>
+          <div class="chart-wrap">
+            <div class="chart-head">
+              <h2>Budget</h2>
+            </div>
+            <canvas id="budget-chart" width="640" height="180" aria-label="Verlauf des Tokenbudgets"></canvas>
           </div>
         </div>
         <p class="source">Quelle: <a href="https://www.packomania.com/csq/">https://www.packomania.com/csq/</a>. Es ist keiner hinterlegt.</p>
