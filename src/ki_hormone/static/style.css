@@ -67,7 +67,7 @@ body {
 
 h1, h2 { font-weight: 500; margin: 0; }
 h1 {
-  font-size: clamp(18px, 2.3vh, 26px);
+  font-size: clamp(20px, 2.4vh, 26px);
   letter-spacing: -0.03em;
   line-height: 1.1;
   white-space: nowrap;
@@ -190,8 +190,8 @@ main {
 }
 
 #provider, #model-name, #tokens, #budget, #remaining, #llm-detail {
-  font-size: 13px;
-  overflow-wrap: anywhere;
+  font-size: clamp(13px, 1.6vh, 15px);
+  overflow-wrap: break-word;
 }
 
 .readout .wide { grid-column: 1 / -1; }
@@ -213,7 +213,7 @@ main {
 .readout span {
   display: block;
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
@@ -222,7 +222,7 @@ main {
 .readout strong {
   display: block;
   margin-top: 2px;
-  font-size: clamp(14px, 1.8vh, 18px);
+  font-size: clamp(16px, 2.1vh, 22px);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
@@ -285,14 +285,14 @@ label {
   gap: 3px;
   min-width: 0;
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
 input, select, button {
-  font: 13px/1.2 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font: 14px/1.2 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   color: var(--paper);
   background: var(--ink-2);
   border: 1px solid rgba(243, 234, 215, 0.24);
@@ -311,6 +311,8 @@ input, select, button {
   align-items: end;
 }
 
+.controls .generator { grid-column: span 2; }
+
 .buttons { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
 .controls .buttons { grid-column: 1 / -1; }
 
@@ -318,7 +320,7 @@ button { cursor: pointer; background: transparent; }
 button:hover { border-color: var(--brass); color: white; }
 #start { background: var(--brass); color: #1a1208; border-color: var(--brass); }
 
-.source, .file { font-size: 11px; }
+.source, .file { font-size: 12px; }
 .source {
   flex: none;
   margin: 6px 0 0;
@@ -326,18 +328,21 @@ button:hover { border-color: var(--brass); color: white; }
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   letter-spacing: 0;
   text-transform: none;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 .source a { color: var(--paper-2); }
 
 .replay {
   grid-area: replay;
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) auto auto minmax(120px, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: end;
 }
 .replay-row { display: contents; }
+.file { flex: 1 1 280px; }
+.saved { flex: 1 1 180px; }
+.replay .buttons { flex: 1 1 auto; }
 .saved select, .file input { text-transform: none; letter-spacing: 0; width: 100%; }
 .file input { max-width: 100%; }
 
@@ -350,7 +355,7 @@ button:hover { border-color: var(--brass); color: white; }
   min-height: 0;
   overflow: auto;
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: 13px;
 }
 #ticker li {
   display: flex;
@@ -361,6 +366,10 @@ button:hover { border-color: var(--brass); color: white; }
   color: var(--paper-2);
 }
 #ticker .seq { color: var(--brass); }
+
+@media (max-width: 1360px) {
+  .readout > div:has(#remaining) { grid-column: span 2; }
+}
 
 @media (max-width: 1180px), (max-height: 760px) {
   html, body {

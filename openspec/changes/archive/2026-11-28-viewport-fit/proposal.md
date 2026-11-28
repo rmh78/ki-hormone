@@ -26,4 +26,4 @@ Keine.
 
 ## Done When
 
-Bei 1440×900 und 1512×982 hat die Seite keinen Scrollbalken, und die Ereignisliste scrollt in ihrem Feld.
+Bei 1440×900 und 1280×800 hat die Seite keinen Scrollbalken, und die Ereignisliste scrollt in ihrem Feld.

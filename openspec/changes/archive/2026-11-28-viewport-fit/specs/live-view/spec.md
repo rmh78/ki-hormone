@@ -3,10 +3,10 @@
 ## ADDED Requirements
 
 ### Requirement: Eine Bildschirmseite
-Die Live-Ansicht MUST bei 1440×900 und bei 1512×982 ohne Scrollen der Seite auskommen. Packung, Kurve, Ereignisliste, Anbieter, Tokens, Meldung und Steuerung MUST gleichzeitig sichtbar sein. Die Ereignisliste MUST in ihrem Feld scrollen, wenn sie länger ist als das Feld.
+Die Live-Ansicht MUST bei 1440×900 und bei 1280×800 ohne Scrollen der Seite auskommen. Packung, Kurve, Ereignisliste, Anbieter, Tokens, Meldung und Steuerung MUST gleichzeitig sichtbar sein. Die Ereignisliste MUST in ihrem Feld scrollen, wenn sie länger ist als das Feld.
 
 #### Scenario: Vollbild
-- **WHEN** die Ansicht 1440 mal 900 oder 1512 mal 982 Bildpunkte hat
+- **WHEN** die Ansicht 1440 mal 900 oder 1280 mal 800 Bildpunkte hat
 - **THEN** hat die Seite keinen Scrollbalken
 - **AND** Packung, Kurve, Ereignisse, Anbieter, Tokens und Steuerung sind sichtbar
 

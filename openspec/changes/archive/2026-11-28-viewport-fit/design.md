@@ -22,7 +22,7 @@ Siehe proposal.md. Die Felder standen untereinander.
 
 ## Risks / Trade-offs
 
-- [Sehr schmale Fenster] → Unter 1180 Bildpunkten Breite oder 760 Höhe darf die Seite scrollen.
+- [Sehr schmale Fenster] → Unter 1180 Bildpunkten Breite oder 760 Höhe darf die Seite scrollen. Das 13-Zoll-MacBook bleibt bei 1440×900 und 1280×800 ohne Scrollen der Seite.
 
 ## Open Questions
 
