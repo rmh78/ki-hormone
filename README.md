@@ -48,6 +48,14 @@ python -m ki_hormone.calibrate
 
 auf den Seeds 1000 bis 1099, nur für Gruppe K, so dass etwa die Hälfte überlebt.
 
+## Replikation
+
+```bash
+python -m ki_hormone.replicate
+```
+
+Der Befehl schreibt `docs/results/replication.md` und `docs/results/survival-replication.svg`. Dieselben Kosten und dieselbe Nahrung, Seeds 2000 bis 2199, Gruppen H, P, K und die Ablationen H−N, H−A, H−S.
+
 ## Tests
 
 ```bash

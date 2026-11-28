@@ -233,10 +233,13 @@ def run_simulation(
             return
         dry_steps = 0 if adopted_now else dry_steps + 1
 
+    step_restart = False
+
     def prepare() -> None:
-        nonlocal temperature, sigma, dry_steps
+        nonlocal temperature, sigma, dry_steps, step_restart
         state.restart = False
         state.include_history = False
+        step_restart = False
         if hasattr(generator, "force_restart"):
             generator.force_restart = False
         if hormones is None or config.group is None or account is None:
@@ -252,6 +255,7 @@ def run_simulation(
             stress=STRESS_TEMPERATURE if stress is None else stress,
         )
         restart = should_restart(dry_steps, view.patience, best_centers is not None)
+        step_restart = restart
         if restart:
             dry_steps = 0
         if hasattr(generator, "sigma0"):
@@ -288,6 +292,7 @@ def run_simulation(
         payload["temperature"] = temperature
         payload["sigma"] = sigma
         payload["mu"] = window.mu
+        payload["restart"] = step_restart
         log.emit("hormone_state", payload)
 
     reason = "completed"
