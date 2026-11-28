@@ -31,6 +31,7 @@ GROQ_BASE = "https://api.groq.com/openai/v1"
 OLLAMA_MODEL = "llama3.2:3b"
 OLLAMA_BASE = "http://127.0.0.1:11434"
 DEFAULT_TEMPERATURE = 0.7
+MAX_OUTPUT_TOKENS = 256
 TRANSIENT_STATUSES = frozenset({500, 502, 503, 504})
 MAX_TRANSIENT_RETRIES = 3
 HORMONE_WORDS = ("Dopamin", "Noradrenalin", "Serotonin", "Acetylcholin", "Cortisol")
@@ -163,6 +164,19 @@ def http_error_detail(status: int, body: Any, secret: str) -> str:
     return " ".join(text.split())[:500]
 
 
+def count_prompt_tokens(text: str) -> int:
+    """Wörter, getrennt an Leerzeichen. Das ist kein Anbieter-Tokenizer."""
+    return len(text.split())
+
+
+def reservation_tokens(prompt: str) -> int:
+    return count_prompt_tokens(prompt) + MAX_OUTPUT_TOKENS
+
+
+def reservation_for(n: int) -> int:
+    return reservation_tokens(_prompt(n))
+
+
 def _prompt(n: int) -> str:
     return (
         f"Return JSON only, with exactly {n} centers in the unit square. "
@@ -246,6 +260,7 @@ class LlmGenerator:
         self.transport = transport if transport is not None else UrllibTransport()
         self.clock = clock if clock is not None else SystemClock()
         self.last_action: dict[str, Any] | None = None
+        self.payer = None
         self._configure(model, base_url, api_key, limits)
         self.ledger = UsageLedger(self.limits, self.clock)
 
@@ -290,11 +305,29 @@ class LlmGenerator:
                 raise RuntimeError("prompt contains a hormone name")
         last_error = "unreadable"
         for attempt in range(2):
+            reserved = reservation_tokens(prompt)
+            if self.payer is not None and not self.payer.begin(reserved):
+                self.last_action = self._action("error", detail="reservation")
+                raise LlmFailure(self.last_action, fatal="agent_died")
             try:
-                body, usage = self._complete(prompt)
-                centers = _extract_centers(body, state.n)
+                _body, usage = self._complete(prompt)
             except LlmFailure:
+                if self.payer is not None:
+                    self.payer.release(reserved)
                 raise
+            except Exception:
+                self._settle(reserved, None)
+                last_error = "unreadable"
+                if attempt == 0:
+                    continue
+                self.last_action = self._action("error", detail="unreadable")
+                raise LlmFailure(self.last_action) from None
+            actual = usage.get("totalTokenCount")
+            if isinstance(actual, bool) or not isinstance(actual, int):
+                actual = None
+            self._settle(reserved, actual)
+            try:
+                centers = _extract_centers(_body, state.n)
             except Exception:
                 last_error = "unreadable"
                 if attempt == 0:
@@ -305,6 +338,10 @@ class LlmGenerator:
             return centers
         self.last_action = self._action("error", detail=last_error)
         raise LlmFailure(self.last_action)
+
+    def _settle(self, reserved: int, actual: int | None) -> None:
+        if self.payer is not None:
+            self.payer.settle(reserved, actual)
 
     def _complete(self, prompt: str) -> tuple[str, dict[str, int]]:
         if self.ledger.day_exhausted():
@@ -427,37 +464,28 @@ class LlmGenerator:
         if self.provider in {"gemini", "fake"}:
             return {
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": self.temperature},
+                "generationConfig": {
+                    "temperature": self.temperature,
+                    "maxOutputTokens": MAX_OUTPUT_TOKENS,
+                },
             }
         if self.provider == "groq":
             return {
                 "model": self.model,
                 "temperature": self.temperature,
+                "max_tokens": MAX_OUTPUT_TOKENS,
                 "messages": [{"role": "user", "content": prompt}],
             }
         return {
             "model": self.model,
             "stream": False,
             "messages": [{"role": "user", "content": prompt}],
-            "options": {"temperature": self.temperature},
+            "options": {"temperature": self.temperature, "num_predict": MAX_OUTPUT_TOKENS},
         }
 
     def quote_tokens(self) -> int | None:
-        """Preis des nächsten abrechenbaren Aufrufs, wenn er schon feststeht.
-
-        Ein echter Netztransport hat keinen Preis vor der Antwort. None heißt
-        dann: der Aufruf darf starten, solange das Konto positiv ist.
-        """
-        transport = self.transport
-        if isinstance(transport, FakeGeminiTransport):
-            return 80 + 10 * (transport.calls + 1)
-        if isinstance(transport, ScriptedTransport):
-            for item in transport.results:
-                if isinstance(item, HttpResult) and item.status == 200:
-                    priced = _priced_tokens(item.body, self.provider)
-                    if priced is not None:
-                        return priced
-        return None
+        """Reservierung des Standardprompts. Der Lauf bucht sie in propose ab."""
+        return reservation_tokens(_prompt(5))
 
 
 def recorded_centers(n: int, step: int) -> list[list[float]]:
@@ -498,30 +526,6 @@ class FakeGeminiTransport(Transport):
         text = payload["contents"][0]["parts"][0]["text"]
         n = int(text.split("exactly ", 1)[1].split(" ", 1)[0])
         return gemini_response(n, self.calls, total_tokens=80 + 10 * self.calls)
-
-
-def _priced_tokens(body: Any, provider: str) -> int | None:
-    if not isinstance(body, dict):
-        return None
-    if provider in {"gemini", "fake"}:
-        usage = body.get("usageMetadata")
-        if isinstance(usage, dict) and "totalTokenCount" in usage and not isinstance(usage["totalTokenCount"], bool):
-            return int(usage["totalTokenCount"])
-        return None
-    if provider == "groq":
-        usage = body.get("usage")
-        if (
-            isinstance(usage, dict)
-            and "prompt_tokens" in usage
-            and "completion_tokens" in usage
-            and not isinstance(usage["prompt_tokens"], bool)
-            and not isinstance(usage["completion_tokens"], bool)
-        ):
-            return int(usage["prompt_tokens"]) + int(usage["completion_tokens"])
-        return None
-    if "prompt_eval_count" in body and "eval_count" in body:
-        return int(body["prompt_eval_count"]) + int(body["eval_count"])
-    return None
 
 
 def build_generator(name: str, **options: Any):

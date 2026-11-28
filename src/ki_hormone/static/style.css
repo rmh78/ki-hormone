@@ -271,6 +271,15 @@ main {
   overflow: hidden;
 }
 
+#holdout {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted, #b3a894);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
 .chart-head, .replay-row {
   display: flex;
   justify-content: space-between;

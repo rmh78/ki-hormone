@@ -71,6 +71,7 @@ def test_valid_usage_and_no_hormone_prompt(monkeypatch):
     for word in ("Dopamin", "Noradrenalin", "Serotonin", "Acetylcholin", "Cortisol"):
         assert word not in prompt
     assert transport.calls[0]["payload"]["generationConfig"]["temperature"] == 0.7
+    assert transport.calls[0]["payload"]["generationConfig"]["maxOutputTokens"] == 256
     assert transport.calls[0]["headers"]["x-goog-api-key"] == SECRET
     assert SECRET not in transport.calls[0]["url"]
 

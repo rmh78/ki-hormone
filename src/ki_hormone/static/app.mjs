@@ -1,4 +1,4 @@
-import { applyEvent, fold, newView } from "./reducer.mjs";
+import { applyEvent, budgetFrame, fold, newView } from "./reducer.mjs";
 
 const TYPE_LABEL = {
   run_started: "Lauf gestartet",
@@ -12,6 +12,7 @@ const TYPE_LABEL = {
   budget_changed: "Budget",
   credit_issued: "Kredit",
   progress_confirmed: "bestätigt",
+  holdout_checked: "Held-out",
   agent_died: "Tod",
 };
 
@@ -254,11 +255,13 @@ function drawBudget() {
   ctx.fillRect(0, 0, width, height);
   const pad = { left: 64, right: 12, top: 16, bottom: 28 };
   const series = view.budget_series || [];
-  const values = series.map((point) => point.balance).filter((value) => typeof value === "number");
-  const yMax = Math.max(1, ...values) * 1.08;
+  const frame = budgetFrame(series, view.opening_budget);
   const xMax = Math.max(1, series.length - 1);
   const xOf = (index) => pad.left + ((width - pad.left - pad.right) * index) / xMax;
-  const yOf = (balance) => pad.top + (height - pad.top - pad.bottom) * (1 - balance / yMax);
+  const yOf = (balance) => {
+    const span = frame.yMax - frame.yMin || 1;
+    return pad.top + (height - pad.top - pad.bottom) * (1 - (balance - frame.yMin) / span);
+  };
   ctx.strokeStyle = "rgba(243,234,215,0.25)";
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -267,14 +270,33 @@ function drawBudget() {
   ctx.lineTo(width - pad.right, height - pad.bottom);
   ctx.stroke();
   ctx.fillStyle = "#b3a894";
-  ctx.font = "12px ui-monospace, Menlo, Consolas, monospace";
-  ctx.fillText("0", 8, height - pad.bottom + 4);
-  ctx.fillText(String(Math.round(yMax)), 4, pad.top + 8);
+  ctx.font = "11px ui-monospace, Menlo, Consolas, monospace";
+  ctx.fillText(String(Math.round(frame.yMin)), 4, height - pad.bottom);
+  ctx.fillText(String(Math.round(frame.yMax)), 4, pad.top + 8);
+  const startLabel = typeof view.opening_budget === "number" ? `Start ${view.opening_budget}` : "Start";
+  ctx.fillText(`Tod 0 · ${startLabel}`, pad.left + 4, 12);
   if (series.length === 0) {
     ctx.fillStyle = "#b3a894";
     ctx.fillText("noch kein Konto", pad.left + 8, height / 2);
     return;
   }
+  const guide = (value, color, label) => {
+    if (value < frame.yMin || value > frame.yMax) return;
+    const y = yOf(value);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(width - pad.right, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = color;
+    ctx.fillText(label, pad.left + 4, Math.max(pad.top + 12, y - 3));
+    ctx.restore();
+  };
+  if (frame.showDeath) guide(0, "#b4332a", "Tod 0");
+  if (frame.showStart) guide(view.opening_budget, "#d7c4a3", "Start");
   ctx.strokeStyle = "#a56b2b";
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -340,6 +362,16 @@ function render() {
   tokensEl.textContent = view.provider ? String(view.tokens_used) : "—";
   const budgetEl = document.querySelector("#budget");
   budgetEl.textContent = view.budget === null || view.budget === undefined ? "—" : String(view.budget);
+  const holdoutEl = document.querySelector("#holdout");
+  if (holdoutEl) {
+    if (Array.isArray(view.holdout_radii) && view.holdout_radii.length) {
+      const radii = view.holdout_radii.map((radius) => Number(radius).toFixed(3)).join(" ");
+      const decision = view.holdout_confirmed ? "bestätigt" : "verfallen";
+      holdoutEl.textContent = `Held-out ${radii} · ${decision}`;
+    } else {
+      holdoutEl.textContent = "Held-out —";
+    }
+  }
   remainingEl.textContent = view.remaining_requests === null || view.remaining_requests === undefined
     ? "—"
     : `${view.remaining_requests} Anfragen, ${view.remaining_tokens} Tokens`;

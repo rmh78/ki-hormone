@@ -34,7 +34,36 @@ export function newView() {
     detail: null,
     budget: null,
     budget_series: [],
+    opening_budget: null,
+    holdout_radii: null,
+    holdout_candidate: null,
+    holdout_confirmed: null,
     dead: false,
+  };
+}
+
+export function budgetFrame(series, opening) {
+  const values = (series || [])
+    .map((point) => point.balance)
+    .filter((value) => typeof value === "number");
+  if (values.length === 0) {
+    return { yMin: 0, yMax: 1, showDeath: true, showStart: false };
+  }
+  let yMin = Math.min(...values);
+  let yMax = Math.max(...values);
+  if (yMax === yMin) {
+    yMin -= 1;
+    yMax += 1;
+  }
+  const pad = (yMax - yMin) * 0.12;
+  yMin -= pad;
+  yMax += pad;
+  const inside = (value) => value >= yMin && value <= yMax;
+  return {
+    yMin,
+    yMax,
+    showDeath: inside(0),
+    showStart: typeof opening === "number" && inside(opening),
   };
 }
 
@@ -104,11 +133,20 @@ export function applyEvent(view, event) {
     eventType === "budget_changed"
     || eventType === "credit_issued"
     || eventType === "progress_confirmed"
+    || eventType === "holdout_checked"
     || eventType === "agent_died"
   ) {
     if (typeof payload.balance === "number") {
       view.budget = payload.balance;
       view.budget_series.push({ seq: defined(event.seq, null), balance: payload.balance });
+      if (eventType === "budget_changed" && payload.reason === "open") {
+        view.opening_budget = payload.balance;
+      }
+    }
+    if (eventType === "holdout_checked") {
+      view.holdout_radii = defined(payload.radii, null);
+      view.holdout_candidate = defined(payload.candidate_radius, null);
+      view.holdout_confirmed = defined(payload.confirmed, null);
     }
     if (eventType === "agent_died") view.dead = true;
   }
