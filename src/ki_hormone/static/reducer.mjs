@@ -23,6 +23,14 @@ export function newView() {
     event_count: 0,
     last_seq: 0,
     ticker: [],
+    provider: null,
+    model: null,
+    tokens_used: 0,
+    last_tokens: null,
+    remaining_requests: null,
+    remaining_tokens: null,
+    limits_are_placeholders: null,
+    finish_reason: null,
   };
 }
 
@@ -58,6 +66,17 @@ export function applyEvent(view, event) {
     view.status = "running";
   } else if (eventType === "run_finished") {
     view.status = "finished";
+    view.finish_reason = defined(payload.reason, null);
+  } else if (eventType === "agent_action") {
+    view.provider = defined(payload.provider, null);
+    view.model = defined(payload.model, null);
+    view.limits_are_placeholders = defined(payload.limits_are_placeholders, null);
+    view.remaining_requests = defined(payload.remaining_requests, null);
+    view.remaining_tokens = defined(payload.remaining_tokens, null);
+    if (typeof payload.totalTokenCount === "number") {
+      view.last_tokens = payload.totalTokenCount;
+      view.tokens_used += payload.totalTokenCount;
+    }
   } else if (eventType === "candidate_evaluated") {
     view.highlight = false;
     view.current_step = defined(payload.step, null);

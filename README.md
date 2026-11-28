@@ -6,9 +6,9 @@ Dieser Stand ist Schritt 1. Er läuft lokal, ohne GPU und ohne Cloud-Dienst. Zuf
 
 OpenSpec ist `@fission-ai/openspec` **2.2.0** (npm-Dist-Tag `latest` und GitHub-Release `v2.2.0` vom 24. November 2026). Das Repository wurde mit dieser Version initialisiert, eine ältere Struktur gab es nicht.
 
-- Dauerhafte Specs von Schritt 1: `openspec/specs/`
-- Erledigter Vorschlag: `openspec/changes/archive/2026-11-28-s1-verifier-live-view/`
-- Nur spezifiziert, nicht umgesetzt: `openspec/changes/s2-llm-baseline/`, `s3-token-budget/`, `s4-hormones/`, `s5-generations-archive/`
+- Dauerhafte Specs: `openspec/specs/`
+- Erledigte Vorschläge: `openspec/changes/archive/`
+- Nur spezifiziert: `openspec/changes/s3-token-budget/`, `s4-hormones/`, `s5-generations-archive/`
 
 ## Start auf einem MacBook
 
@@ -55,7 +55,7 @@ openspec validate --all --strict
 
 ## Noch nicht gebaut
 
-Die Schritte S2 bis S5 sind Änderungsvorschläge und werden in diesem Stand nicht ausgeführt. S2 plant als Standard die Gemini API im Free Tier mit `gemini-3.6-flash`. Groq bleibt der optionale zweite Anbieter, Ollama mit `llama3.2:3b` die lokale Alternative. Danach kommen Tokenbudget, die fünf Hormone mit den Kontrollbedingungen, dann QD-Archiv und Generationen aus Stamm, Familie und Agent.
+Schritt 2 ist umgesetzt, aber noch ohne echten Netzaufruf im normalen Test: Standard ist die Gemini API im Free Tier mit `gemini-3.6-flash`, Schlüssel nur aus `GEMINI_API_KEY`. In der Ansicht ist `Fake (Aufzeichnung)` vorausgewählt. Groq ist optional, Ollama mit `llama3.2:3b` die lokale Alternative. Ein manueller Smoke-Test ist `pytest -m smoke`, und nur wenn der Schlüssel gesetzt ist. Danach bleiben Tokenbudget, Hormone, Archiv und Generationen als Vorschläge.
 
 ## Annahmen
 

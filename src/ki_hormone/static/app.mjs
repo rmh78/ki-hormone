@@ -8,6 +8,7 @@ const TYPE_LABEL = {
   run_paused: "Pause",
   run_resumed: "weiter",
   run_finished: "Lauf beendet",
+  agent_action: "Modell",
 };
 
 const square = document.querySelector("#square");
@@ -254,12 +255,26 @@ function render() {
   } else {
     verdictEl.textContent = "—";
   }
+  const providerEl = document.querySelector("#provider");
+  const modelEl = document.querySelector("#model-name");
+  const tokensEl = document.querySelector("#tokens");
+  const remainingEl = document.querySelector("#remaining");
+  providerEl.textContent = view.provider
+    ? `${view.provider}${view.limits_are_placeholders ? " · Platzhalter" : ""}`
+    : "—";
+  modelEl.textContent = view.model || "—";
+  tokensEl.textContent = view.provider ? String(view.tokens_used) : "—";
+  remainingEl.textContent = view.remaining_requests === null || view.remaining_requests === undefined
+    ? "—"
+    : `${view.remaining_requests} Anfragen, ${view.remaining_tokens} Tokens`;
   stage.classList.toggle("improved", Boolean(view.highlight));
   const statusText = {
     idle: "bereit",
     running: mode === "replay" ? "Wiedergabe" : "läuft",
     paused: "Pause",
-    finished: mode === "replay" ? "Wiedergabe beendet" : "beendet",
+    finished: mode === "replay"
+      ? "Wiedergabe beendet"
+      : (view.finish_reason === "provider_daily_limit" ? "Tageslimit" : "beendet"),
   }[view.status] || view.status;
   const detail = view.n ? ` · n=${view.n} · ${view.generator || ""}` : "";
   statusEl.textContent = statusText + detail;

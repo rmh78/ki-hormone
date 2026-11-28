@@ -36,6 +36,16 @@ def test_pause_stops_candidates_until_resume(tmp_path):
     asyncio.run(_pause(tmp_path))
 
 
+def test_fake_provider_reports_tokens_without_a_key(tmp_path, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    asyncio.run(_fake_provider(tmp_path))
+
+
+def test_gemini_without_key_does_not_start(tmp_path, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    asyncio.run(_gemini_without_key(tmp_path))
+
+
 async def _page_and_live_log(tmp_path: Path):
     client = await _client(tmp_path)
     try:
@@ -117,5 +127,45 @@ async def _pause(tmp_path: Path):
                 data = json.loads((await asyncio.wait_for(socket.receive(), timeout=5)).data)
                 resumed = data.get("type") in ("run_resumed", "candidate_proposed")
             assert resumed
+    finally:
+        await client.close()
+
+
+async def _fake_provider(tmp_path: Path):
+    client = await _client(tmp_path)
+    try:
+        async with client.ws_connect("/ws") as socket:
+            await socket.send_json(
+                {"action": "start", "n": 6, "seed": 1, "steps": 2, "generator": "fake", "interval_ms": 0}
+            )
+            actions = []
+            while True:
+                data = json.loads((await asyncio.wait_for(socket.receive(), timeout=5)).data)
+                if data.get("type") == "agent_action":
+                    actions.append(data["payload"])
+                if data.get("type") == "run_finished":
+                    break
+        assert actions[0]["provider"] == "fake"
+        assert actions[0]["model"] == "gemini-3.6-flash"
+        assert actions[0]["totalTokenCount"] > 0
+        assert actions[0]["limits_are_placeholders"] is True
+        assert "remaining_requests" in actions[0]
+        log = next(tmp_path.glob("*.jsonl")).read_text(encoding="utf-8")
+        assert "GEMINI_API_KEY" not in log
+    finally:
+        await client.close()
+
+
+async def _gemini_without_key(tmp_path: Path):
+    client = await _client(tmp_path)
+    try:
+        async with client.ws_connect("/ws") as socket:
+            await socket.send_json(
+                {"action": "start", "n": 5, "seed": 1, "steps": 1, "generator": "gemini", "interval_ms": 0}
+            )
+            data = json.loads((await asyncio.wait_for(socket.receive(), timeout=5)).data)
+            assert data["channel"] == "control"
+            assert "GEMINI_API_KEY" in data["error"]
+        assert list(tmp_path.glob("*.jsonl")) == []
     finally:
         await client.close()

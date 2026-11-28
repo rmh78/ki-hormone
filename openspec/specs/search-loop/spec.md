@@ -51,3 +51,11 @@ Bei gleichem n, gleichem Seed, gleichem Erzeuger und gleicher Schrittzahl MUST d
 #### Scenario: n außerhalb des Versuchsbereichs
 - **WHEN** ein Versuch mit n kleiner als 5 oder größer als 30 gestartet wird
 - **THEN** startet der Lauf nicht
+
+### Requirement: Sprachmodell an derselben Schnittstelle
+Die Schleife MUST Gemini, Groq und Ollama über dieselbe `propose`-Schnittstelle rufen wie Zufall und lokale Verbesserung. Der Austausch des Erzeugers MUST die Regel nicht ändern, nach der nur der Prüfer eine Bestmarke übernimmt. Der voreingestellte Modellerzeuger MUST Gemini sein.
+
+#### Scenario: Austausch ohne neue Schleife
+- **WHEN** ein Lauf den Erzeuger `ollama` statt `gemini` verwendet
+- **THEN** prüft dieselbe Schleife die gelieferten Mittelpunkte
+- **AND** eine schlechtere Lage wird nicht zur Bestmarke

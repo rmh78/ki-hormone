@@ -13,7 +13,7 @@ from pathlib import Path
 from aiohttp import web
 
 from ki_hormone.events import EventLog, encode_event
-from ki_hormone.generators import make_generator
+from ki_hormone.llm import MissingApiKey, build_generator
 from ki_hormone.simulation import RunConfig, RunControl, run_simulation
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -57,8 +57,8 @@ def _parse_start(data: dict) -> RunConfig | str:
         return "seed must be an integer"
     if isinstance(steps, bool) or not isinstance(steps, int) or not 1 <= steps <= 10000:
         return "steps must be an integer from 1 to 10000"
-    if generator_name not in ("random", "local"):
-        return "generator must be random or local"
+    if generator_name not in {"random", "local", "fake", "gemini", "groq", "ollama"}:
+        return "generator must be random, local, fake, gemini, groq, or ollama"
     if isinstance(interval_ms, bool) or not isinstance(interval_ms, (int, float)):
         return "interval_ms must be a number"
     if not 0 <= float(interval_ms) <= 5000:
@@ -135,6 +135,14 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
                     await socket.send_str(_control_message(parsed))
                     continue
                 generator_name = data["generator"]
+                try:
+                    generator = build_generator(generator_name)
+                except MissingApiKey as exc:
+                    await socket.send_str(_control_message(str(exc)))
+                    continue
+                except (KeyError, ValueError) as exc:
+                    await socket.send_str(_control_message(_redact(str(exc))))
+                    continue
                 run_id = str(uuid.uuid4())
                 log = EventLog(request.app[RUNS_DIR] / f"{run_id}.jsonl", run_id)
                 log.listen(publish)
@@ -144,9 +152,9 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
                 holder["control"] = control
                 holder["log"] = log
 
-                def worker(config: RunConfig = parsed, bound_log: EventLog = log, bound_control: RunControl = control, name: str = generator_name) -> None:
+                def worker(config: RunConfig = parsed, bound_log: EventLog = log, bound_control: RunControl = control, bound_generator=generator) -> None:
                     try:
-                        run_simulation(config, bound_log, make_generator(name), bound_control)
+                        run_simulation(config, bound_log, bound_generator, bound_control)
                     except Exception as exc:
                         if not bound_log.closed:
                             bound_log.emit(
@@ -155,7 +163,7 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
                                     "steps_completed": 0,
                                     "best_radius": None,
                                     "reason": "error",
-                                    "message": str(exc),
+                                    "message": _redact(str(exc)),
                                 },
                             )
                     finally:
@@ -200,6 +208,14 @@ def _stop_holder(holder: dict) -> None:
     holder["control"] = None
     holder["thread"] = None
     holder["log"] = None
+
+
+def _redact(text: str) -> str:
+    for name in ("GEMINI_API_KEY", "GROQ_API_KEY"):
+        value = os.environ.get(name) or ""
+        if value:
+            text = text.replace(value, "[redacted]")
+    return text
 
 
 def main() -> None:

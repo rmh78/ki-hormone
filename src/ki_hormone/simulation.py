@@ -9,6 +9,7 @@ from random import Random
 
 from ki_hormone.events import EventLog
 from ki_hormone.generators import CandidateGenerator, SearchState
+from ki_hormone.llm import LlmFailure
 from ki_hormone.verifier import TOLERANCE, VerifierInputError, verify
 
 Point = tuple[float, float]
@@ -111,7 +112,17 @@ def run_simulation(
             reason = "stopped"
             break
         state.step = step
-        centers = [(float(x), float(y)) for x, y in generator.propose(state)]
+        try:
+            centers = [(float(x), float(y)) for x, y in generator.propose(state)]
+        except LlmFailure as failure:
+            log.emit("agent_action", failure.action)
+            if failure.fatal:
+                reason = failure.fatal
+                break
+            continue
+        action = getattr(generator, "last_action", None)
+        if action:
+            log.emit("agent_action", action)
         log.emit(
             "candidate_proposed",
             {"step": step, "generator": generator.name, "centers": _centers_json(centers)},

@@ -2,7 +2,7 @@
 
 ## Context
 
-Siehe proposal.md. Die Schleife aus Schritt 1 ruft `propose(state)` auf. Dieser Vorschlag wird nicht implementiert.
+Siehe proposal.md. Die Schleife aus Schritt 1 ruft `propose(state)` auf. Die Umsetzung hängt Gemini, Groq, Ollama und einen Fake an diese Schnittstelle. Normale Tests benutzen keinen echten Netzanbieter.
 
 ## Goals / Non-Goals
 

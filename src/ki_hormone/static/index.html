@@ -48,6 +48,22 @@
           <span>Verstöße</span>
           <strong id="violations">—</strong>
         </div>
+        <div>
+          <span>Anbieter</span>
+          <strong id="provider">—</strong>
+        </div>
+        <div>
+          <span>Modell</span>
+          <strong id="model-name">—</strong>
+        </div>
+        <div>
+          <span>Tokens</span>
+          <strong id="tokens">—</strong>
+        </div>
+        <div>
+          <span>Rest Tag</span>
+          <strong id="remaining">—</strong>
+        </div>
       </div>
 
       <div class="ticker-wrap">
@@ -82,7 +98,11 @@
         </label>
         <label>Erzeuger
           <select id="generator">
-            <option value="local" selected>lokale Verbesserung</option>
+            <option value="fake" selected>Fake (Aufzeichnung)</option>
+            <option value="gemini">Gemini</option>
+            <option value="groq">Groq</option>
+            <option value="ollama">Ollama llama3.2:3b</option>
+            <option value="local">lokale Verbesserung</option>
             <option value="random">Zufall</option>
           </select>
         </label>
