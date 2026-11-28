@@ -1,4 +1,4 @@
-"""Politik der Gruppen H, P, K, H2 und P2. D und C haben hier keinen Hebel."""
+"""Politik der Gruppen H, P, K, H2, P2 und der Ablationen HN, HA, HS. D und C haben keinen Hebel."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ TEMPERATURE_CAP = 1.2
 NORADRENALINE_TEMPERATURE = 0.4
 MU_START = 100
 MU_WINDOW = 5
-GROUPS = ("H", "P", "K", "H2", "P2")
+GROUPS = ("H", "P", "K", "H2", "P2", "HN", "HA", "HS")
 
 
 def need_reached(budget: int, start_budget: int) -> bool:
@@ -29,7 +29,7 @@ def energy_stress(group: str) -> float | None:
         return None
     if group in {"H2", "P2"}:
         return MILD_STRESS_TEMPERATURE
-    if group in {"H", "P"}:
+    if group in {"H", "P", "HN", "HA", "HS"}:
         return STRESS_TEMPERATURE
     raise ValueError(group)
 
@@ -62,8 +62,15 @@ class PolicyView:
 
 
 def policy_view(hormones: HormoneState, group: str) -> PolicyView:
-    if group in {"H", "H2"}:
-        return PolicyView(hormones.d, hormones.n, hormones.s, hormones.a, hormones.c)
+    if group in {"H", "H2", "HN", "HA", "HS"}:
+        view = PolicyView(hormones.d, hormones.n, hormones.s, hormones.a, hormones.c)
+        if group == "HN":
+            return PolicyView(view.d, 0.5, view.s, view.a, view.c)
+        if group == "HA":
+            return PolicyView(view.d, view.n, view.s, 0.5, view.c)
+        if group == "HS":
+            return PolicyView(view.d, view.n, 0.5, view.a, view.c)
+        return view
     if group in {"P", "K", "P2"}:
         return PolicyView(0.5, 0.5, 0.5, 0.5, 0.5)
     raise ValueError(group)
