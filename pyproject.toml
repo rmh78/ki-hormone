@@ -1,0 +1,31 @@
+[project]
+name = "ki-hormone"
+version = "0.1.0"
+description = "Live-beobachtbares Forschungsexperiment: Kreispackung im Einheitsquadrat, später mit Hormon-Agenten."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "aiohttp>=3.9,<4",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+]
+
+[project.scripts]
+ki-hormone = "ki_hormone.server:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ki_hormone = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

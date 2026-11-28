@@ -1,0 +1,433 @@
+import { applyEvent, fold, newView } from "./reducer.mjs";
+
+const TYPE_LABEL = {
+  run_started: "Lauf gestartet",
+  candidate_proposed: "Kandidat",
+  candidate_evaluated: "geprüft",
+  improvement: "Verbesserung",
+  run_paused: "Pause",
+  run_resumed: "weiter",
+  run_finished: "Lauf beendet",
+};
+
+const square = document.querySelector("#square");
+const chart = document.querySelector("#chart");
+const stage = document.querySelector("#stage");
+const statusEl = document.querySelector("#status");
+const bestEl = document.querySelector("#best-radius");
+const currentEl = document.querySelector("#current-radius");
+const verdictEl = document.querySelector("#verdict");
+const violationsEl = document.querySelector("#violations");
+const tickerEl = document.querySelector("#ticker");
+const referenceInput = document.querySelector("#reference");
+
+let view = newView();
+let referenceRadius = null;
+let socket = null;
+let mode = "idle";
+let replayEvents = [];
+let replayIndex = 0;
+let replayTimer = null;
+let replayPaused = false;
+
+function formatRadius(value) {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  return Number(value).toFixed(6);
+}
+
+function involved(viewState) {
+  const ids = new Set();
+  for (const pair of viewState.overlaps || []) {
+    ids.add(pair.i);
+    ids.add(pair.j);
+  }
+  for (const hit of viewState.boundary_violations || []) ids.add(hit.index);
+  return ids;
+}
+
+function drawRadius(viewState) {
+  const hasHit = (viewState.overlaps || []).length > 0 || (viewState.boundary_violations || []).length > 0;
+  if (hasHit && viewState.reference_radius > 0) return viewState.reference_radius;
+  return Math.max(viewState.current_radius || 0, 0);
+}
+
+function drawSquare() {
+  const ctx = square.getContext("2d");
+  const size = square.width;
+  const pad = 52;
+  const side = size - pad * 2;
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = "#f3ead7";
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = "#e7dcc4";
+  ctx.fillRect(pad, pad, side, side);
+  ctx.strokeStyle = "#1a1712";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(pad + 0.5, pad + 0.5, side - 1, side - 1);
+
+  const mapX = (x) => pad + x * side;
+  const mapY = (y) => pad + (1 - y) * side;
+  const radiusPx = (r) => r * side;
+
+  const red = involved(view);
+  const currentR = drawRadius(view);
+  fillPack(ctx, view.current_centers, currentR, mapX, mapY, radiusPx, red);
+  strokePack(ctx, view.best_centers, view.best_radius, mapX, mapY, radiusPx);
+  markEdges(ctx, view, mapX, mapY, pad, side);
+  markOverlaps(ctx, view, mapX, mapY);
+}
+
+function strokePack(ctx, centers, radius, mapX, mapY, radiusPx) {
+  if (!centers || !radius || radius <= 0) return;
+  ctx.save();
+  ctx.strokeStyle = "#2a6278";
+  ctx.lineWidth = 2;
+  for (const [x, y] of centers) {
+    ctx.beginPath();
+    ctx.arc(mapX(x), mapY(y), radiusPx(radius), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function fillPack(ctx, centers, radius, mapX, mapY, radiusPx, red) {
+  if (!centers) return;
+  centers.forEach(([x, y], index) => {
+    const bad = red.has(index);
+    ctx.beginPath();
+    if (radius > 0) {
+      ctx.arc(mapX(x), mapY(y), radiusPx(radius), 0, Math.PI * 2);
+      ctx.fillStyle = bad ? "rgba(180, 51, 42, 0.45)" : "rgba(42, 36, 28, 0.18)";
+      ctx.fill();
+      ctx.lineWidth = bad ? 2.5 : 1;
+      ctx.strokeStyle = bad ? "#b4332a" : "#2a241c";
+      ctx.stroke();
+    } else {
+      ctx.arc(mapX(x), mapY(y), bad ? 6 : 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = bad ? "#b4332a" : "#2a241c";
+      ctx.fill();
+    }
+  });
+}
+
+function markEdges(ctx, viewState, mapX, mapY, pad, side) {
+  ctx.save();
+  ctx.strokeStyle = "#b4332a";
+  ctx.lineWidth = 4;
+  for (const hit of viewState.boundary_violations || []) {
+    const center = viewState.current_centers?.[hit.index];
+    if (!center) continue;
+    const [x, y] = center;
+    ctx.beginPath();
+    if (hit.edge === "left") {
+      ctx.moveTo(pad, mapY(y) - 8);
+      ctx.lineTo(pad, mapY(y) + 8);
+    } else if (hit.edge === "right") {
+      ctx.moveTo(pad + side, mapY(y) - 8);
+      ctx.lineTo(pad + side, mapY(y) + 8);
+    } else if (hit.edge === "bottom") {
+      ctx.moveTo(mapX(x) - 8, pad + side);
+      ctx.lineTo(mapX(x) + 8, pad + side);
+    } else if (hit.edge === "top") {
+      ctx.moveTo(mapX(x) - 8, pad);
+      ctx.lineTo(mapX(x) + 8, pad);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function markOverlaps(ctx, viewState, mapX, mapY) {
+  const centers = viewState.current_centers;
+  if (!centers) return;
+  ctx.save();
+  ctx.strokeStyle = "#b4332a";
+  ctx.lineWidth = 1.5;
+  for (const pair of viewState.overlaps || []) {
+    const a = centers[pair.i];
+    const b = centers[pair.j];
+    if (!a || !b) continue;
+    ctx.beginPath();
+    ctx.moveTo(mapX(a[0]), mapY(a[1]));
+    ctx.lineTo(mapX(b[0]), mapY(b[1]));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawChart() {
+  const ctx = chart.getContext("2d");
+  const width = chart.width;
+  const height = chart.height;
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = "#221e18";
+  ctx.fillRect(0, 0, width, height);
+  const pad = { left: 48, right: 12, top: 16, bottom: 28 };
+  const series = view.radius_series || [];
+  const values = series.map((point) => point.radius).filter((value) => typeof value === "number");
+  let yMax = Math.max(0.05, ...values, referenceRadius || 0);
+  yMax *= 1.15;
+  const xMax = Math.max(1, ...series.map((point) => point.step || 0));
+  const xOf = (step) => pad.left + ((width - pad.left - pad.right) * step) / xMax;
+  const yOf = (radius) => pad.top + (height - pad.top - pad.bottom) * (1 - radius / yMax);
+
+  ctx.strokeStyle = "rgba(243,234,215,0.25)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad.left, pad.top);
+  ctx.lineTo(pad.left, height - pad.bottom);
+  ctx.lineTo(width - pad.right, height - pad.bottom);
+  ctx.stroke();
+
+  ctx.fillStyle = "#b3a894";
+  ctx.font = "12px ui-monospace, Menlo, Consolas, monospace";
+  ctx.fillText("0", 8, height - pad.bottom + 4);
+  ctx.fillText(yMax.toFixed(3), 4, pad.top + 8);
+
+  if (referenceRadius !== null && Number.isFinite(referenceRadius)) {
+    ctx.save();
+    ctx.strokeStyle = "#a56b2b";
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    const y = yOf(referenceRadius);
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(width - pad.right, y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (series.length === 0) {
+    ctx.fillStyle = "#b3a894";
+    ctx.fillText("noch keine Verbesserung", pad.left + 8, height / 2);
+    return;
+  }
+  ctx.strokeStyle = "#f3ead7";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  series.forEach((point, index) => {
+    const x = xOf(point.step);
+    const y = yOf(point.radius);
+    if (index === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  const last = series[series.length - 1];
+  ctx.fillStyle = view.highlight ? "#a56b2b" : "#f3ead7";
+  ctx.beginPath();
+  ctx.arc(xOf(last.step), yOf(last.radius), 4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function renderTicker() {
+  tickerEl.replaceChildren();
+  const labels = [...view.ticker].reverse();
+  for (const item of labels) {
+    const row = document.createElement("li");
+    const seq = document.createElement("span");
+    seq.className = "seq";
+    seq.textContent = item.seq === null || item.seq === undefined ? "·" : `#${item.seq}`;
+    const type = document.createElement("span");
+    type.textContent = TYPE_LABEL[item.type] || item.type || "unbekannt";
+    row.append(type, seq);
+    tickerEl.append(row);
+  }
+}
+
+function render() {
+  drawSquare();
+  drawChart();
+  renderTicker();
+  bestEl.textContent = formatRadius(view.best_radius);
+  currentEl.textContent = formatRadius(view.current_radius);
+  const overlapCount = (view.overlaps || []).length;
+  const edgeCount = (view.boundary_violations || []).length;
+  const pairWord = overlapCount === 1 ? "Paar" : "Paare";
+  const edgeWord = edgeCount === 1 ? "Kante" : "Kanten";
+  violationsEl.textContent = view.current_step === null ? "—" : `${overlapCount} ${pairWord}, ${edgeCount} ${edgeWord}`;
+  verdictEl.className = "";
+  if (view.current_valid === false) {
+    verdictEl.textContent = "ungültig";
+    verdictEl.classList.add("bad");
+  } else if (view.current_valid === true) {
+    verdictEl.textContent = view.highlight ? "Verbesserung" : "gültig";
+    if (view.highlight) verdictEl.classList.add("good");
+  } else {
+    verdictEl.textContent = "—";
+  }
+  stage.classList.toggle("improved", Boolean(view.highlight));
+  const statusText = {
+    idle: "bereit",
+    running: mode === "replay" ? "Wiedergabe" : "läuft",
+    paused: "Pause",
+    finished: mode === "replay" ? "Wiedergabe beendet" : "beendet",
+  }[view.status] || view.status;
+  const detail = view.n ? ` · n=${view.n} · ${view.generator || ""}` : "";
+  statusEl.textContent = statusText + detail;
+}
+
+function connect() {
+  const protocol = location.protocol === "https:" ? "wss" : "ws";
+  socket = new WebSocket(`${protocol}://${location.host}/ws`);
+  socket.addEventListener("message", (message) => {
+    const data = JSON.parse(message.data);
+    if (data.channel === "control") {
+      statusEl.textContent = data.error || "Hinweis";
+      return;
+    }
+    if (mode === "replay") return;
+    mode = "live";
+    applyEvent(view, data);
+    render();
+    if (data.type === "run_finished") refreshSaved().catch(() => {});
+  });
+}
+
+function stopReplay() {
+  if (replayTimer) clearTimeout(replayTimer);
+  replayTimer = null;
+  replayPaused = false;
+}
+
+function startLive() {
+  stopReplay();
+  mode = "live";
+  view = newView();
+  render();
+  const payload = {
+    action: "start",
+    n: Number(document.querySelector("#n").value),
+    seed: Number(document.querySelector("#seed").value),
+    steps: Number(document.querySelector("#steps").value),
+    interval_ms: Number(document.querySelector("#interval").value),
+    generator: document.querySelector("#generator").value,
+  };
+  if (!socket || socket.readyState === WebSocket.CLOSING || socket.readyState === WebSocket.CLOSED) {
+    connect();
+  }
+  const send = () => socket.send(JSON.stringify(payload));
+  if (socket.readyState === WebSocket.OPEN) send();
+  else socket.addEventListener("open", send, { once: true });
+}
+
+function parseJsonl(text) {
+  const lines = text.split(/\r?\n/);
+  const events = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line.trim() === "") continue;
+    try {
+      const value = JSON.parse(line);
+      if (value && typeof value === "object") events.push(value);
+    } catch (error) {
+      if (index === lines.length - 1) continue;
+      throw error;
+    }
+  }
+  return events;
+}
+
+function loadReplay(text) {
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ action: "stop" }));
+  }
+  stopReplay();
+  replayEvents = parseJsonl(text);
+  replayIndex = 0;
+  mode = "replay";
+  view = newView();
+  render();
+  statusEl.textContent = `${replayEvents.length} Ereignisse geladen`;
+}
+
+function stepReplay() {
+  if (replayPaused || mode !== "replay") return;
+  if (replayIndex >= replayEvents.length) {
+    statusEl.textContent = "Wiedergabe beendet";
+    return;
+  }
+  applyEvent(view, replayEvents[replayIndex]);
+  replayIndex += 1;
+  render();
+  if (replayIndex < replayEvents.length) {
+    replayTimer = setTimeout(stepReplay, Number(document.querySelector("#speed").value));
+  }
+}
+
+async function refreshSaved() {
+  const response = await fetch("/api/runs");
+  const data = await response.json();
+  const select = document.querySelector("#saved");
+  select.replaceChildren();
+  const empty = document.createElement("option");
+  empty.value = "";
+  empty.textContent = "—";
+  select.append(empty);
+  for (const run of data.runs || []) {
+    const option = document.createElement("option");
+    option.value = run.run_id;
+    option.textContent = run.run_id.slice(0, 8);
+    select.append(option);
+  }
+}
+
+document.querySelector("#start").addEventListener("click", startLive);
+document.querySelector("#pause").addEventListener("click", () => {
+  if (mode === "replay") {
+    replayPaused = !replayPaused;
+    if (!replayPaused) stepReplay();
+    return;
+  }
+  if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  socket.send(JSON.stringify({ action: view.status === "paused" ? "resume" : "pause" }));
+});
+document.querySelector("#stop").addEventListener("click", () => {
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ action: "stop" }));
+  }
+});
+document.querySelector("#play").addEventListener("click", () => {
+  if (replayEvents.length === 0) return;
+  mode = "replay";
+  replayPaused = false;
+  if (replayIndex >= replayEvents.length) {
+    replayIndex = 0;
+    view = newView();
+  }
+  stepReplay();
+});
+document.querySelector("#replay-pause").addEventListener("click", () => {
+  replayPaused = true;
+  if (replayTimer) clearTimeout(replayTimer);
+});
+document.querySelector("#jump").addEventListener("click", () => {
+  if (replayEvents.length === 0) return;
+  stopReplay();
+  mode = "replay";
+  view = fold(replayEvents);
+  replayIndex = replayEvents.length;
+  render();
+});
+document.querySelector("#logfile").addEventListener("change", async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  loadReplay(await file.text());
+});
+document.querySelector("#saved").addEventListener("change", async (event) => {
+  const runId = event.target.value;
+  if (!runId) return;
+  const response = await fetch(`/api/runs/${runId}`);
+  loadReplay(await response.text());
+});
+referenceInput.addEventListener("input", () => {
+  const text = referenceInput.value.trim();
+  if (text === "") referenceRadius = null;
+  else {
+    const value = Number(text);
+    referenceRadius = Number.isFinite(value) ? value : null;
+  }
+  render();
+});
+
+connect();
+refreshSaved().catch(() => {});
+render();

@@ -1,0 +1,73 @@
+# live-view Specification
+
+## Purpose
+
+Zeigt den laufenden Packungsversuch im Browser und spielt eine gespeicherte Protokolldatei über dieselbe Darstellung wieder ab. Verstöße und Verbesserungen sind ohne Nachrechnen erkennbar.
+
+## Requirements
+
+### Requirement: Aktuelle und beste Packung
+Die Ansicht MUST die beste Packung und die aktuelle Packung gleichzeitig im Einheitsquadrat zeigen. Die mathematische y-Achse MUST nach oben zeigen.
+
+#### Scenario: Beide Lagen
+- **WHEN** ein Lauf eine Bestpackung und einen späteren Kandidaten hat
+- **THEN** sind beide Lagen im Quadrat sichtbar
+
+### Requirement: Verstöße rot
+Die Ansicht MUST Kreise und Kanten, die an einer gemeldeten Überlappung oder Randverletzung beteiligt sind, rot zeichnen. Eine vom Prüfer als ungültig gemeldete Lage MUST zusätzlich als ungültig beschriftet sein.
+
+#### Scenario: Gemeldete Überlappung
+- **WHEN** das aktuelle Urteil eine Überlappung enthält
+- **THEN** sind die beteiligten Kreise rot
+
+#### Scenario: Ungültige Lage
+- **WHEN** das aktuelle Urteil `valid` falsch setzt
+- **THEN** ist die Lage in der Ansicht als ungültig erkennbar
+
+### Requirement: Verbesserungen hervorheben
+Die Ansicht MUST eine Verbesserung gegenüber der bisherigen Bestmarke sichtbar hervorheben, bis der nächste Kandidat eintrifft.
+
+#### Scenario: Besseres Urteil
+- **WHEN** ein Verbesserungsereignis eintrifft
+- **THEN** hebt die Ansicht die neue Bestmarke hervor
+
+### Requirement: Fortschrittskurve
+Die Ansicht MUST den besten Radius über den Schritten als Kurve zeigen.
+
+#### Scenario: Nach einer Verbesserung
+- **WHEN** mindestens eine Verbesserung vorliegt
+- **THEN** zeigt die Kurve diesen Radius an seinem Schritt
+
+### Requirement: Ereignis-Ticker
+Die Ansicht MUST die letzten Ereignisse mit Laufnummer und Typ zeigen.
+
+#### Scenario: Neues Ereignis
+- **WHEN** ein Ereignis eintrifft
+- **THEN** erscheint es im Ticker mit seiner Laufnummer und seinem Typ
+
+### Requirement: Live-Lauf anhalten
+Die Ansicht MUST einen laufenden Versuch anhalten und fortsetzen können. Während der Pause MUST kein neuer Kandidat erzeugt werden.
+
+#### Scenario: Pause hält den Strom an
+- **WHEN** die Ansicht einen laufenden Versuch pausiert
+- **THEN** folgt ein Pausenereignis
+- **AND** bis zum Fortsetzen kommt kein neues Kandidatenereignis
+
+### Requirement: Protokolldatei abspielen
+Die Ansicht MUST eine gespeicherte Protokolldatei laden und mit Pause und Fortsetzen abspielen. Die Wiedergabe MUST dieselben Ereignisfaltungen nutzen wie der Live-Strom.
+
+#### Scenario: Geladene Datei
+- **WHEN** eine abgeschlossene Protokolldatei abgespielt wird
+- **THEN** ist der Endzustand derselbe wie am Ende des ursprünglichen Laufs
+
+### Requirement: Leere Packomania-Referenz
+Solange kein Referenzradius gesetzt ist, MUST die Ansicht keine numerische Packomania-Bestmarke anzeigen. Ein von Hand gesetzter Radius MUST als horizontale Linie in der Fortschrittskurve erscheinen. Die Quelle MUST als https://www.packomania.com/csq/ genannt sein, ohne eingetragene Rekordwerte.
+
+#### Scenario: Voreinstellung leer
+- **WHEN** die Ansicht ohne gesetzte Referenz startet
+- **THEN** ist keine Referenzzahl und keine Referenzlinie sichtbar
+
+#### Scenario: Gesetzte Referenz
+- **WHEN** ein Betrachter einen Radius einträgt
+- **THEN** zeigt die Kurve eine horizontale Linie auf dieser Höhe
+- **AND** das Protokoll bleibt unverändert

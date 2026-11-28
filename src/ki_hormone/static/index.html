@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kreispackung im Einheitsquadrat</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <div>
+        <p class="eyebrow">Schritt 1 · ohne Modell</p>
+        <h1>Kreispackung im Einheitsquadrat</h1>
+      </div>
+    </div>
+    <p id="status" class="status">bereit</p>
+  </header>
+
+  <main>
+    <section class="stage-wrap">
+      <div id="stage" class="stage">
+        <canvas id="square" width="720" height="720" aria-label="Einheitsquadrat mit aktueller und bester Packung"></canvas>
+      </div>
+      <ul class="legend">
+        <li><i class="swatch best"></i> beste Packung</li>
+        <li><i class="swatch current"></i> aktuelle Lage</li>
+        <li><i class="swatch bad"></i> Überlappung oder Randverletzung</li>
+      </ul>
+    </section>
+
+    <section class="side">
+      <div class="readout">
+        <div>
+          <span>bester Radius</span>
+          <strong id="best-radius">—</strong>
+        </div>
+        <div>
+          <span>aktueller Radius</span>
+          <strong id="current-radius">—</strong>
+        </div>
+        <div>
+          <span>Urteil</span>
+          <strong id="verdict">—</strong>
+        </div>
+        <div>
+          <span>Verstöße</span>
+          <strong id="violations">—</strong>
+        </div>
+      </div>
+
+      <div class="ticker-wrap">
+        <h2>Ereignisse</h2>
+        <ol id="ticker"></ol>
+      </div>
+
+      <div class="chart-wrap">
+        <div class="chart-head">
+          <h2>Bester Radius</h2>
+          <label class="reference">
+            Referenz
+            <input id="reference" type="number" step="any" inputmode="decimal" placeholder="leer" aria-label="Referenzradius, leer lassen">
+          </label>
+        </div>
+        <canvas id="chart" width="640" height="220" aria-label="Verlauf des besten Radius"></canvas>
+        <p class="source">Quelle der Referenz, falls du einen geprüften Wert einträgst: <a href="https://www.packomania.com/csq/">packomania.com/csq</a>. Es ist keiner hinterlegt.</p>
+      </div>
+
+      <form id="controls" class="controls">
+        <label>n
+          <input id="n" type="number" min="5" max="30" value="9">
+        </label>
+        <label>Seed
+          <input id="seed" type="number" value="1">
+        </label>
+        <label>Schritte
+          <input id="steps" type="number" min="1" max="10000" value="180">
+        </label>
+        <label>Takt ms
+          <input id="interval" type="number" min="0" max="5000" value="40">
+        </label>
+        <label>Erzeuger
+          <select id="generator">
+            <option value="local" selected>lokale Verbesserung</option>
+            <option value="random">Zufall</option>
+          </select>
+        </label>
+        <div class="buttons">
+          <button id="start" type="button">Start</button>
+          <button id="pause" type="button">Pause</button>
+          <button id="stop" type="button">Stopp</button>
+        </div>
+      </form>
+
+      <div class="replay">
+        <div class="replay-row">
+          <label class="file">
+            Protokoll laden
+            <input id="logfile" type="file" accept=".jsonl,application/json">
+          </label>
+          <label>Tempo
+            <select id="speed">
+              <option value="420">langsam</option>
+              <option value="90" selected>normal</option>
+              <option value="16">schnell</option>
+            </select>
+          </label>
+        </div>
+        <div class="buttons">
+          <button id="play" type="button">Abspielen</button>
+          <button id="replay-pause" type="button">Pause</button>
+          <button id="jump" type="button">Zum Ende</button>
+        </div>
+        <label class="saved">
+          Gespeicherte Läufe
+          <select id="saved">
+            <option value="">—</option>
+          </select>
+        </label>
+      </div>
+
+    </section>
+  </main>
+
+  <script type="module" src="/static/app.mjs"></script>
+</body>
+</html>
