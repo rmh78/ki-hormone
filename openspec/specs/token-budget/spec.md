@@ -14,7 +14,7 @@ Ein Agent MUST mit einem positiven ganzzahligen Startbudget beginnen. Die Vorein
 - **THEN** steht das Konto auf 100000
 
 ### Requirement: Einnahme nur für bestätigten Fortschritt
-Eine Einnahme MUST nur entstehen, wenn der Prüfer einen gültigen Radius meldet, der die letzte bestätigte Bestmarke um mehr als die Toleranz übersteigt. Die Belohnung MUST `floor(delta_r * tokens_per_unit)` Tokens sein. `tokens_per_unit` MUST voreingestellt 10000 sein. Ein Mensch oder das Sprachmodell MUST den Betrag nicht festlegen.
+Eine Einnahme MUST nur entstehen, wenn der Prüfer einen gültigen Radius meldet, der die letzte bestätigte Bestmarke um mehr als die Toleranz übersteigt. Die Belohnung MUST `floor(delta_r * tokens_per_unit)` Tokens sein. `tokens_per_unit` MUST voreingestellt 10000 sein. Ein Mensch oder das Sprachmodell MUST den Betrag nicht festlegen. In einem Lauf mit Regimen MUST diese Bestmarke beim Wechsel der Radius derselben Mittelpunkte im neuen Regime sein.
 
 #### Scenario: Radiuszuwachs
 - **WHEN** der bestätigte Radius um 0.01 steigt und `tokens_per_unit` 10000 ist
@@ -91,7 +91,7 @@ Vom Belohnungsbetrag MUST sofort `reward * 75 // 100` gutgeschrieben werden. Der
 - **AND** 1 Token bleibt ausstehend
 
 ### Requirement: Held-out-Satz
-Der Held-out-Satz MUST aus drei Aufgaben mit den Seeds 1000003, 1000004 und 1000005 bestehen. Jede MUST `n` Punkte wie der Zufallserzeuger ziehen. Diese Punkte MUST im Prompt fehlen. Der ausstehende Anteil MUST nur ausgezahlt werden, wenn der Kandidatenradius größer ist als der größte Held-out-Radius. Sonst MUST er verfallen. `holdout_checked` MUST die drei Radien, den Kandidatenradius und die Entscheidung tragen.
+Der Held-out-Satz MUST aus drei Aufgaben mit den Seeds 1000003, 1000004 und 1000005 bestehen. Jede MUST `n` Punkte wie der Zufallserzeuger ziehen. Diese Punkte MUST im Prompt fehlen. Der ausstehende Anteil MUST nur ausgezahlt werden, wenn der Kandidatenradius größer ist als der größte Held-out-Radius. Sonst MUST er verfallen. `holdout_checked` MUST die drei Radien, den Kandidatenradius und die Entscheidung tragen. In einem Lauf mit Regimen MUST beide Radien im aktuellen Regime gemessen werden.
 
 #### Scenario: Bestätigt
 - **WHEN** der Kandidatenradius den größten Held-out-Radius übertrifft

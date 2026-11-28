@@ -13,6 +13,7 @@ from ki_hormone.generators import CandidateGenerator, SearchState
 from ki_hormone.holdout import holdout_confirms, holdout_radii
 from ki_hormone.hormones import HormoneState
 from ki_hormone.llm import LlmFailure
+from ki_hormone.regimes import STRETCH, regime_radius, stretch, switch_steps
 from ki_hormone.policy import (
     GROUPS,
     DebitWindow,
@@ -39,6 +40,7 @@ class RunConfig:
     tokens_per_unit: int | None = None
     group: str | None = None
     local_step_cost: int = 0
+    regimes: bool = False
 
 
 @dataclass
@@ -205,6 +207,7 @@ def run_simulation(
         "steps_planned": config.steps,
         "tolerance": TOLERANCE,
         "group": config.group,
+        "regimes": config.regimes,
     }
     if account is not None:
         started["budget"] = account.balance
@@ -293,9 +296,36 @@ def run_simulation(
         payload["sigma"] = sigma
         payload["mu"] = window.mu
         payload["restart"] = step_restart
+        payload["step"] = state.step
+        payload["best_radius"] = 0.0 if best_radius is None else best_radius
         log.emit("hormone_state", payload)
 
     reason = "completed"
+    regime = 0
+    switch_at = set(switch_steps(config.seed, config.steps)) if config.regimes else set()
+
+    def revalue(step: int, new_regime: int) -> None:
+        nonlocal best_radius
+        previous = best_radius
+        updated = previous
+        if best_centers is not None:
+            updated = regime_radius(best_centers, new_regime)
+            best_radius = updated
+            state.best_radius = updated
+        if account is not None and account.confirmed_centers is not None:
+            account.confirmed_radius = regime_radius(account.confirmed_centers, new_regime)
+            account.expire_pending()
+        log.emit(
+            "regime_changed",
+            {
+                "step": step,
+                "regime": new_regime,
+                "previous_radius": previous,
+                "radius": None if best_centers is None else updated,
+                "stretch": STRETCH if new_regime else 1,
+            },
+        )
+
     for step in range(1, config.steps + 1):
         if control is not None and not control.wait_until_running():
             reason = "stopped"
@@ -310,6 +340,9 @@ def run_simulation(
             reason = "agent_died"
             break
         state.step = step
+        if step in switch_at:
+            regime = 1 - regime
+            revalue(step, regime)
         prepare()
         before_call = account.balance if account is not None else 0
         if account is not None and step_cost:
@@ -341,9 +374,10 @@ def run_simulation(
             "candidate_proposed",
             {"step": step, "generator": generator.name, "centers": _centers_json(centers)},
         )
-        reference = best_radius if best_radius is not None else None
+        reference = None if best_radius is None or best_radius < 0 else best_radius
+        judged = centers if regime == 0 else stretch(centers, regime)
         try:
-            verdict = verify(config.n, centers, reference_radius=reference)
+            verdict = verify(config.n, judged, reference_radius=reference)
         except VerifierInputError:
             raise
         adopted = verdict.valid and (
@@ -408,8 +442,8 @@ def run_simulation(
         died_now = account is not None and account.balance <= 0
         holdout_confirmed: bool | None = None
         if account is not None and adopted and not died_now:
-            radii = holdout_radii(config.n)
-            confirmed = holdout_confirms(config.n, verdict.achieved_radius)
+            radii = holdout_radii(config.n, regime)
+            confirmed = holdout_confirms(config.n, verdict.achieved_radius, regime)
             holdout_confirmed = confirmed
             log.emit(
                 "holdout_checked",

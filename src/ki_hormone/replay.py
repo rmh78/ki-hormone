@@ -52,6 +52,7 @@ def new_view() -> dict[str, Any]:
         "sat": None,
         "patience": None,
         "dead": False,
+        "switches": [],
     }
 
 
@@ -111,6 +112,17 @@ def apply_event(view: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
         view["radius_series"].append(
             {"step": payload.get("step"), "radius": payload.get("achieved_radius")}
         )
+    elif event_type == "regime_changed":
+        radius = payload.get("radius")
+        view["switches"].append(
+            {"step": payload.get("step"), "seq": event.get("seq"), "radius": radius}
+        )
+        if isinstance(radius, (int, float)) and not isinstance(radius, bool):
+            view["highlight"] = False
+            view["best_radius"] = radius
+            view["radius_series"].append(
+                {"step": payload.get("step"), "radius": radius, "seq": event.get("seq")}
+            )
     elif event_type in {
         "budget_changed",
         "credit_issued",

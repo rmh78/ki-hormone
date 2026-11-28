@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480">
+<rect width="100%" height="100%" fill="#f7f4ee"/>
+<line x1="64" y1="36" x2="64" y2="408" stroke="#1c1a17"/>
+<line x1="64" y1="408" x2="776" y2="408" stroke="#1c1a17"/>
+<line x1="60" y1="408.0" x2="64" y2="408.0" stroke="#1c1a17"/>
+<text x="56" y="412.0" text-anchor="end" font-size="13" fill="#1c1a17">0</text>
+<line x1="60" y1="222.0" x2="64" y2="222.0" stroke="#1c1a17"/>
+<text x="56" y="226.0" text-anchor="end" font-size="13" fill="#1c1a17">0.5</text>
+<line x1="60" y1="36.0" x2="64" y2="36.0" stroke="#1c1a17"/>
+<text x="56" y="40.0" text-anchor="end" font-size="13" fill="#1c1a17">1</text>
+<line x1="242.0" y1="36" x2="242.0" y2="408" stroke="#7b241c" stroke-dasharray="4 3"/>
+<line x1="64.0" y1="408.0" x2="64.0" y2="412.0" stroke="#1c1a17"/>
+<text x="64.0" y="428.0" text-anchor="middle" font-size="13" fill="#1c1a17">-10</text>
+<line x1="242.0" y1="408.0" x2="242.0" y2="412.0" stroke="#1c1a17"/>
+<text x="242.0" y="428.0" text-anchor="middle" font-size="13" fill="#1c1a17">0</text>
+<line x1="420.0" y1="408.0" x2="420.0" y2="412.0" stroke="#1c1a17"/>
+<text x="420.0" y="428.0" text-anchor="middle" font-size="13" fill="#1c1a17">10</text>
+<line x1="598.0" y1="408.0" x2="598.0" y2="412.0" stroke="#1c1a17"/>
+<text x="598.0" y="428.0" text-anchor="middle" font-size="13" fill="#1c1a17">20</text>
+<line x1="776.0" y1="408.0" x2="776.0" y2="412.0" stroke="#1c1a17"/>
+<text x="776.0" y="428.0" text-anchor="middle" font-size="13" fill="#1c1a17">30</text>
+<text x="420.0" y="452" text-anchor="middle" font-size="15" fill="#1c1a17">Schritt relativ zum Wechsel</text>
+<text x="18" y="222.0" text-anchor="middle" font-size="15" fill="#1c1a17" transform="rotate(-90 18 222.0)">Zustand</text>
+<polyline fill="none" stroke="#1a5276" stroke-width="2" points="64.0,42.9 81.8,42.2 99.6,41.4 117.4,40.7 135.2,40.0 153.0,39.4 170.8,39.0 188.6,38.4 206.4,38.2 224.2,38.0 242.0,37.6 259.8,37.4 277.6,37.2 295.4,37.2 313.2,37.1 331.0,36.9 348.8,36.7 366.6,36.6 384.4,36.6 402.2,36.7 420.0,36.4 437.8,36.5 455.6,36.4 473.4,36.4 491.2,36.4 509.0,36.4 526.8,36.5 544.6,36.4 562.4,36.4 580.2,36.5 598.0,36.3 615.8,36.6 633.6,36.3 651.4,36.5 669.2,36.3 687.0,36.5 704.8,36.4 722.6,36.4 740.4,36.5 758.2,36.4 776.0,36.2"/>
+<line x1="64" y1="468" x2="92" y2="468" stroke="#1a5276" stroke-width="3"/>
+<text x="98" y="472" font-size="14" fill="#1c1a17">N</text>
+<polyline fill="none" stroke="#6c3483" stroke-width="2" points="64.0,382.0 81.8,383.4 99.6,384.7 117.4,386.0 135.2,387.3 153.0,388.6 170.8,390.0 188.6,391.3 206.4,392.6 224.2,393.7 242.0,394.8 259.8,395.7 277.6,396.4 295.4,396.7 313.2,397.1 331.0,397.6 348.8,398.2 366.6,399.1 384.4,399.8 402.2,400.5 420.0,401.2 437.8,401.8 455.6,402.6 473.4,403.4 491.2,404.1 509.0,404.5 526.8,404.9 544.6,405.1 562.4,405.3 580.2,405.5 598.0,405.4 615.8,405.4 633.6,405.5 651.4,405.7 669.2,405.8 687.0,406.0 704.8,406.2 722.6,406.2 740.4,406.2 758.2,406.3 776.0,406.5"/>
+<line x1="184" y1="468" x2="212" y2="468" stroke="#6c3483" stroke-width="3"/>
+<text x="218" y="472" font-size="14" fill="#1c1a17">A</text>
+</svg>

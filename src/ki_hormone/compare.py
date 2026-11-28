@@ -16,6 +16,7 @@ from ki_hormone.budget import DEFAULT_BUDGET
 from ki_hormone.calibrate import BUDGET, CALIBRATED_TOKENS_PER_UNIT, N, STEP_COST, STEPS
 from ki_hormone.events import EventLog, read_jsonl
 from ki_hormone.generators import LocalImprovementGenerator
+from ki_hormone.regimes import hormone_trace, mean_regime_score, recovery_time
 from ki_hormone.simulation import RunConfig, run_simulation
 
 COMPARISON_GROUPS = ("H", "P", "K", "H2", "P2")
@@ -28,7 +29,14 @@ BOOTSTRAP_DRAWS = 10_000
 BOOTSTRAP_LOW = 250
 BOOTSTRAP_HIGH = 9749
 METRICS = ("Radius", "Schritte", "Todesanteil", "Endbudget")
-DIGITS = {"Radius": 6, "Schritte": 2, "Todesanteil": 4, "Endbudget": 2}
+DIGITS = {
+    "Radius": 6,
+    "Schritte": 2,
+    "Todesanteil": 4,
+    "Endbudget": 2,
+    "Regime": 6,
+    "Erholung": 2,
+}
 CONTRASTS = (
     ("H", "P", "H−P"),
     ("P", "K", "P−K"),
@@ -58,6 +66,8 @@ class Setup:
     tokens_per_unit: int | None = None
     groups: tuple[str, ...] = ()
     contrasts: tuple[tuple[str, str, str], ...] = ()
+    regimes: bool = False
+    metrics: tuple[str, ...] = ()
 
 
 def scarcity() -> Setup:
@@ -81,6 +91,9 @@ class SeedOutcome:
     end_budget: int
     restarts: int = 0
     mean_sigma: float = 0.0
+    regime_score: float = 0.0
+    recovery: float = 0.0
+    trace: tuple[tuple[int, float, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -144,6 +157,7 @@ def _one(
     local_step_cost: int,
     directory: Path,
     tokens_per_unit: int | None,
+    setup: Setup,
 ) -> SeedOutcome:
     path = directory / f"{group}-{seed}.jsonl"
     log = EventLog(path, f"{group}-{seed}")
@@ -156,6 +170,7 @@ def _one(
             tokens_per_unit=tokens_per_unit,
             group=group,
             local_step_cost=local_step_cost,
+            regimes=setup.regimes,
         ),
         log,
         LocalImprovementGenerator(),
@@ -183,6 +198,9 @@ def _one(
         end_budget=_end_budget(events),
         restarts=sum(1 for payload in states if payload.get("restart") is True),
         mean_sigma=statistics.mean(sigmas) if sigmas else 0.0,
+        regime_score=mean_regime_score(events) if setup.regimes else 0.0,
+        recovery=recovery_time(events, steps) if setup.regimes else 0.0,
+        trace=hormone_trace(events) if setup.regimes else (),
     )
 
 
@@ -198,6 +216,7 @@ def _collect(setup: Setup, directory: Path, groups: tuple[str, ...]) -> dict[str
                 setup.local_step_cost,
                 directory,
                 setup.tokens_per_unit,
+                setup,
             )
             for seed in setup.seeds
         ]
@@ -255,16 +274,21 @@ def _metric(outcome: SeedOutcome, name: str) -> float:
         return 1.0 if outcome.died else 0.0
     if name == "Endbudget":
         return float(outcome.end_budget)
+    if name == "Regime":
+        return outcome.regime_score
+    if name == "Erholung":
+        return outcome.recovery
     raise ValueError(name)
 
 
 def _contrasts(
     by_group: dict[str, list[SeedOutcome]],
     contrasts: tuple[tuple[str, str, str], ...] = CONTRASTS,
+    metrics: tuple[str, ...] = METRICS,
 ) -> list[Contrast]:
     rows: list[Contrast] = []
     for left, right, name in contrasts:
-        for metric in METRICS:
+        for metric in metrics:
             diffs = [
                 _metric(a, metric) - _metric(b, metric)
                 for a, b in zip(by_group[left], by_group[right], strict=True)
@@ -279,6 +303,7 @@ def evaluate(setup: Setup) -> SetupResult:
         raise ValueError("need at least two seeds")
     groups = setup.groups or COMPARISON_GROUPS
     contrasts = setup.contrasts or CONTRASTS
+    metrics = setup.metrics or METRICS
     with tempfile.TemporaryDirectory() as tmp:
         by_group = _collect(setup, Path(tmp), groups)
     summaries = [_summary(group, by_group[group]) for group in groups]
@@ -286,7 +311,7 @@ def evaluate(setup: Setup) -> SetupResult:
     return SetupResult(
         setup=setup,
         summaries=summaries,
-        contrasts=_contrasts(by_group, contrasts),
+        contrasts=_contrasts(by_group, contrasts, metrics),
         outcomes=outcomes,
     )
 

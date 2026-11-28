@@ -44,6 +44,7 @@ export function newView() {
     sat: null,
     patience: null,
     dead: false,
+    switches: [],
   };
 }
 
@@ -135,6 +136,22 @@ export function applyEvent(view, event) {
       step: defined(payload.step, null),
       radius: defined(payload.achieved_radius, null),
     });
+  } else if (eventType === "regime_changed") {
+    const radius = defined(payload.radius, null);
+    view.switches.push({
+      step: defined(payload.step, null),
+      seq: defined(event.seq, null),
+      radius,
+    });
+    if (typeof radius === "number") {
+      view.highlight = false;
+      view.best_radius = radius;
+      view.radius_series.push({
+        step: defined(payload.step, null),
+        radius,
+        seq: defined(event.seq, null),
+      });
+    }
   } else if (
     eventType === "budget_changed"
     || eventType === "credit_issued"
@@ -176,4 +193,15 @@ export function fold(events) {
   const view = newView();
   for (const event of events) applyEvent(view, event);
   return view;
+}
+
+export function switchIndexes(switches, series) {
+  if (!Array.isArray(switches) || switches.length === 0) return [];
+  return switches.map((mark) => {
+    if (!Array.isArray(series) || series.length === 0) return 0;
+    const seq = mark.seq;
+    let index = series.findIndex((point) => typeof point.seq === "number" && point.seq >= seq);
+    if (index < 0) index = series.length - 1;
+    return index;
+  });
 }

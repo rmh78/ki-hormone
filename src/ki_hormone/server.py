@@ -82,6 +82,7 @@ def _parse_start(data: dict) -> RunConfig | str:
         steps=steps,
         interval_s=float(interval_ms) / 1000.0,
         group=group,
+        regimes=True,
     )
 
 
