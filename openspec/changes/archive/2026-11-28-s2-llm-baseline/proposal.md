@@ -24,12 +24,13 @@ Die Groq-Anmeldung hat nicht funktioniert. Harald hat einen kostenlosen Schlüss
 
 - `search-loop`: Gemini, Groq und Ollama hängen an derselben `propose`-Schnittstelle wie Zufall und lokale Verbesserung.
 - `event-stream`: `agent_action` trägt Anbieter, Modell, Ausgang, die Tokenzahl aus `usageMetadata` und die Kennzeichnung, ob die Grenzen Platzhalter sind. Nie den Schlüssel.
+- `live-view`: Anbieter, Modell, Tokenverbrauch und verbleibendes Tageslimit.
 
 ## Impact
 
 - Ein Gemini-Lauf braucht Netz und `GEMINI_API_KEY`. Ohne Schlüssel startet er nicht.
 - Google veröffentlicht die Free-Tier-Grenzen dieses Modells nicht als feste Tabelle. Sie stehen pro Projekt in AI Studio und müssen dort abgelesen werden.
-- Dieser Vorschlag wird nicht implementiert.
+- Die Umsetzung spricht echte APIs nur im manuellen Smoke-Test an. Der normale Testlauf bleibt bei Fakes.
 
 ## Done When
 

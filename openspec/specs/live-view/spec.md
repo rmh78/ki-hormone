@@ -71,3 +71,14 @@ Solange kein Referenzradius gesetzt ist, MUST die Ansicht keine numerische Packo
 - **WHEN** ein Betrachter einen Radius einträgt
 - **THEN** zeigt die Kurve eine horizontale Linie auf dieser Höhe
 - **AND** das Protokoll bleibt unverändert
+
+### Requirement: Anbieter und Tokenverbrauch
+Die Ansicht MUST nach einem Modellschritt Anbieter, Modell, bisher verbrauchte Tokens und das verbleibende Tageslimit zeigen. Platzhalter-Grenzen MUST als Platzhalter gekennzeichnet sein. Die Zahlen MUST aus den Ereignissen kommen.
+
+#### Scenario: Modellschritt
+- **WHEN** ein `agent_action` mit Anbieter, Modell, Tokenzahl und Restgrenzen eintrifft
+- **THEN** zeigt die Ansicht diese vier Angaben
+
+#### Scenario: Platzhalter
+- **WHEN** das Ereignis `limits_are_placeholders` wahr setzt
+- **THEN** ist die Kennzeichnung Platzhalter sichtbar

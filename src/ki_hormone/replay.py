@@ -31,6 +31,14 @@ def new_view() -> dict[str, Any]:
         "event_count": 0,
         "last_seq": 0,
         "ticker": [],
+        "provider": None,
+        "model": None,
+        "tokens_used": 0,
+        "last_tokens": None,
+        "remaining_requests": None,
+        "remaining_tokens": None,
+        "limits_are_placeholders": None,
+        "finish_reason": None,
     }
 
 
@@ -61,6 +69,16 @@ def apply_event(view: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
         view["status"] = "running"
     elif event_type == "run_finished":
         view["status"] = "finished"
+        view["finish_reason"] = payload.get("reason")
+    elif event_type == "agent_action":
+        view["provider"] = payload.get("provider")
+        view["model"] = payload.get("model")
+        view["limits_are_placeholders"] = payload.get("limits_are_placeholders")
+        view["remaining_requests"] = payload.get("remaining_requests")
+        view["remaining_tokens"] = payload.get("remaining_tokens")
+        if isinstance(payload.get("totalTokenCount"), (int, float)) and not isinstance(payload.get("totalTokenCount"), bool):
+            view["last_tokens"] = payload["totalTokenCount"]
+            view["tokens_used"] += payload["totalTokenCount"]
     elif event_type == "candidate_evaluated":
         view["highlight"] = False
         view["current_step"] = payload.get("step")

@@ -28,4 +28,7 @@ ki_hormone = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -m 'not smoke'"
+markers = [
+  "smoke: manual real-API check, never part of the default run",
+]
