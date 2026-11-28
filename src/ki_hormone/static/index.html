@@ -23,18 +23,19 @@
 
   <main>
     <section class="stage-wrap">
-      <div id="stage" class="stage">
-        <canvas id="square" width="720" height="720" aria-label="Einheitsquadrat mit aktueller und bester Packung"></canvas>
+      <div class="stage-cluster">
+        <div id="stage" class="stage">
+          <canvas id="square" width="720" height="720" aria-label="Einheitsquadrat mit aktueller und bester Packung"></canvas>
+        </div>
+        <ul class="legend">
+          <li><i class="swatch best"></i> beste Packung</li>
+          <li><i class="swatch current"></i> aktuelle Lage</li>
+          <li><i class="swatch bad"></i> Überlappung oder Randverletzung</li>
+        </ul>
       </div>
-      <ul class="legend">
-        <li><i class="swatch best"></i> beste Packung</li>
-        <li><i class="swatch current"></i> aktuelle Lage</li>
-        <li><i class="swatch bad"></i> Überlappung oder Randverletzung</li>
-      </ul>
     </section>
 
-    <section class="side">
-      <div class="readout">
+    <section class="readout">
         <div>
           <span>bester Radius</span>
           <strong id="best-radius">—</strong>
@@ -71,26 +72,30 @@
           <span>Meldung</span>
           <strong id="llm-detail">—</strong>
         </div>
-      </div>
+    </section>
 
+    <section class="middle">
       <div class="ticker-wrap">
         <h2>Ereignisse</h2>
         <ol id="ticker"></ol>
       </div>
 
-      <div class="chart-wrap">
-        <div class="chart-head">
-          <h2>Bester Radius</h2>
-          <label class="reference">
-            Referenz
-            <input id="reference" type="number" step="any" inputmode="decimal" placeholder="leer" aria-label="Referenzradius, leer lassen">
-          </label>
+      <div class="charts">
+        <div class="chart-wrap">
+          <div class="chart-head">
+            <h2>Bester Radius</h2>
+            <label class="reference">
+              Referenz
+              <input id="reference" type="number" step="any" inputmode="decimal" placeholder="leer" aria-label="Referenzradius, leer lassen">
+            </label>
+          </div>
+          <canvas id="chart" width="640" height="220" aria-label="Verlauf des besten Radius"></canvas>
+          <p class="source">Quelle der Referenz, falls du einen geprüften Wert einträgst: <a href="https://www.packomania.com/csq/">packomania.com/csq</a>. Es ist keiner hinterlegt.</p>
         </div>
-        <canvas id="chart" width="640" height="220" aria-label="Verlauf des besten Radius"></canvas>
-        <p class="source">Quelle der Referenz, falls du einen geprüften Wert einträgst: <a href="https://www.packomania.com/csq/">packomania.com/csq</a>. Es ist keiner hinterlegt.</p>
       </div>
+    </section>
 
-      <form id="controls" class="controls">
+    <form id="controls" class="controls">
         <label>n
           <input id="n" type="number" min="5" max="30" value="9">
         </label>
@@ -146,8 +151,6 @@
           </select>
         </label>
       </div>
-
-    </section>
   </main>
 
   <script type="module" src="/static/app.mjs"></script>

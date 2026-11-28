@@ -53,14 +53,31 @@ function drawRadius(viewState) {
   return Math.max(viewState.current_radius || 0, 0);
 }
 
+function fitCanvas(canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const width = Math.max(1, Math.round(rect.width));
+  const height = Math.max(1, Math.round(rect.height));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const bitmapW = Math.round(width * dpr);
+  const bitmapH = Math.round(height * dpr);
+  if (canvas.width !== bitmapW || canvas.height !== bitmapH) {
+    canvas.width = bitmapW;
+    canvas.height = bitmapH;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, width, height };
+}
+
 function drawSquare() {
-  const ctx = square.getContext("2d");
-  const size = square.width;
-  const pad = 52;
-  const side = size - pad * 2;
-  ctx.clearRect(0, 0, size, size);
+  const fitted = fitCanvas(square);
+  const ctx = fitted.ctx;
+  const size = Math.min(fitted.width, fitted.height);
+  const pad = Math.max(16, Math.round(size * 0.07));
+  ctx.clearRect(0, 0, fitted.width, fitted.height);
   ctx.fillStyle = "#f3ead7";
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, fitted.width, fitted.height);
+  const side = size - pad * 2;
   ctx.fillStyle = "#e7dcc4";
   ctx.fillRect(pad, pad, side, side);
   ctx.strokeStyle = "#1a1712";
@@ -158,9 +175,10 @@ function markOverlaps(ctx, viewState, mapX, mapY) {
 }
 
 function drawChart() {
-  const ctx = chart.getContext("2d");
-  const width = chart.width;
-  const height = chart.height;
+  const fitted = fitCanvas(chart);
+  const ctx = fitted.ctx;
+  const width = fitted.width;
+  const height = fitted.height;
   ctx.clearRect(0, 0, width, height);
   ctx.fillStyle = "#221e18";
   ctx.fillRect(0, 0, width, height);
@@ -460,3 +478,4 @@ referenceInput.addEventListener("input", () => {
 connect();
 refreshSaved().catch(() => {});
 render();
+window.addEventListener("resize", () => render());
