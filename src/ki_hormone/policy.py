@@ -1,4 +1,4 @@
-"""Politik der Gruppen H, P und K. D und C haben hier keinen Hebel."""
+"""Politik der Gruppen H, P, K, H2 und P2. D und C haben hier keinen Hebel."""
 
 from __future__ import annotations
 
@@ -9,12 +9,13 @@ from ki_hormone.hormones import HormoneState
 SIGMA0 = 0.035
 COMFORT_TEMPERATURE = 0.3
 STRESS_TEMPERATURE = 1.0
+MILD_STRESS_TEMPERATURE = 0.6
 TEMPERATURE_FLOOR = 0.1
 TEMPERATURE_CAP = 1.2
 NORADRENALINE_TEMPERATURE = 0.4
 MU_START = 100
 MU_WINDOW = 5
-GROUPS = ("H", "P", "K")
+GROUPS = ("H", "P", "K", "H2", "P2")
 
 
 def need_reached(budget: int, start_budget: int) -> bool:
@@ -22,11 +23,28 @@ def need_reached(budget: int, start_budget: int) -> bool:
     return budget * 5 <= start_budget * 2
 
 
-def energy_temperature(budget: int, start_budget: int, *, energy_rule: bool) -> float:
+def energy_stress(group: str) -> float | None:
+    """Temperatur auf oder unter R. None lässt die Energie-Regel aus."""
+    if group == "K":
+        return None
+    if group in {"H2", "P2"}:
+        return MILD_STRESS_TEMPERATURE
+    if group in {"H", "P"}:
+        return STRESS_TEMPERATURE
+    raise ValueError(group)
+
+
+def energy_temperature(
+    budget: int,
+    start_budget: int,
+    *,
+    energy_rule: bool,
+    stress: float = STRESS_TEMPERATURE,
+) -> float:
     if not energy_rule:
         return COMFORT_TEMPERATURE
     if need_reached(budget, start_budget):
-        return STRESS_TEMPERATURE
+        return stress
     return COMFORT_TEMPERATURE
 
 
@@ -44,9 +62,9 @@ class PolicyView:
 
 
 def policy_view(hormones: HormoneState, group: str) -> PolicyView:
-    if group == "H":
+    if group in {"H", "H2"}:
         return PolicyView(hormones.d, hormones.n, hormones.s, hormones.a, hormones.c)
-    if group in {"P", "K"}:
+    if group in {"P", "K", "P2"}:
         return PolicyView(0.5, 0.5, 0.5, 0.5, 0.5)
     raise ValueError(group)
 

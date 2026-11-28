@@ -1,7 +1,7 @@
-"""Vergleich von H, P und K mit dem lokalen Erzeuger.
+"""Vergleich von H, P, K, H2 und P2 mit dem lokalen Erzeuger.
 
 Die Maße stehen fest: bester bestätigter Held-out-Radius, überlebte Schritte,
-Todesanteil und Endbudget. H−P und P−K bekommen ein Bootstrap-Intervall.
+Todesanteil und Endbudget. Die Kontraste sind H−P, P−K, H2−P2 und P2−K.
 """
 
 from __future__ import annotations
@@ -13,11 +13,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ki_hormone.budget import DEFAULT_BUDGET
+from ki_hormone.calibrate import BUDGET, CALIBRATED_TOKENS_PER_UNIT, N, STEP_COST, STEPS
 from ki_hormone.events import EventLog, read_jsonl
 from ki_hormone.generators import LocalImprovementGenerator
+from ki_hormone.policy import GROUPS
 from ki_hormone.simulation import RunConfig, run_simulation
 
-GROUPS = ("H", "P", "K")
 DEFAULT_SEEDS = tuple(range(20))
 DEFAULT_STEPS = 80
 DEFAULT_N = 5
@@ -27,7 +28,19 @@ BOOTSTRAP_LOW = 250
 BOOTSTRAP_HIGH = 9749
 METRICS = ("Radius", "Schritte", "Todesanteil", "Endbudget")
 DIGITS = {"Radius": 6, "Schritte": 2, "Todesanteil": 4, "Endbudget": 2}
-CONTRASTS = (("H", "P", "H−P"), ("P", "K", "P−K"))
+CONTRASTS = (
+    ("H", "P", "H−P"),
+    ("P", "K", "P−K"),
+    ("H2", "P2", "H2−P2"),
+    ("P2", "K", "P2−K"),
+)
+CURVE_COLOR = {
+    "H": "#1b4f72",
+    "P": "#b9770e",
+    "K": "#196f3d",
+    "H2": "#6c3483",
+    "P2": "#922b21",
+}
 
 
 @dataclass(frozen=True)
@@ -38,10 +51,19 @@ class Setup:
     n: int
     budget: int
     local_step_cost: int
+    tokens_per_unit: int | None = None
 
 
-SCARCITY = Setup("Knappheit", tuple(range(100)), 150, 5, 5000, 97)
-REFERENCE = Setup("Referenz", tuple(range(100)), 80, 5, DEFAULT_BUDGET, 0)
+def scarcity() -> Setup:
+    return Setup(
+        "Knappheit",
+        tuple(range(100)),
+        STEPS,
+        N,
+        BUDGET,
+        STEP_COST,
+        CALIBRATED_TOKENS_PER_UNIT,
+    )
 
 
 @dataclass(frozen=True)
@@ -88,6 +110,7 @@ class SetupResult:
     setup: Setup
     summaries: list[GroupSummary]
     contrasts: list[Contrast]
+    outcomes: dict[str, tuple[SeedOutcome, ...]]
 
 
 def _end_budget(events: list[dict]) -> int:
@@ -108,6 +131,7 @@ def _one(
     budget: int,
     local_step_cost: int,
     directory: Path,
+    tokens_per_unit: int | None,
 ) -> SeedOutcome:
     path = directory / f"{group}-{seed}.jsonl"
     log = EventLog(path, f"{group}-{seed}")
@@ -117,6 +141,7 @@ def _one(
             seed=seed,
             steps=steps,
             budget_tokens=budget,
+            tokens_per_unit=tokens_per_unit,
             group=group,
             local_step_cost=local_step_cost,
         ),
@@ -144,7 +169,16 @@ def _one(
 def _collect(setup: Setup, directory: Path) -> dict[str, list[SeedOutcome]]:
     return {
         group: [
-            _one(group, seed, setup.steps, setup.n, setup.budget, setup.local_step_cost, directory)
+            _one(
+                group,
+                seed,
+                setup.steps,
+                setup.n,
+                setup.budget,
+                setup.local_step_cost,
+                directory,
+                setup.tokens_per_unit,
+            )
             for seed in setup.seeds
         ]
         for group in GROUPS
@@ -217,7 +251,13 @@ def evaluate(setup: Setup) -> SetupResult:
     with tempfile.TemporaryDirectory() as tmp:
         by_group = _collect(setup, Path(tmp))
     summaries = [_summary(group, by_group[group]) for group in GROUPS]
-    return SetupResult(setup=setup, summaries=summaries, contrasts=_contrasts(by_group))
+    outcomes = {group: tuple(by_group[group]) for group in GROUPS}
+    return SetupResult(
+        setup=setup,
+        summaries=summaries,
+        contrasts=_contrasts(by_group),
+        outcomes=outcomes,
+    )
 
 
 def summarize(
@@ -243,6 +283,7 @@ def _section(result: SetupResult) -> str:
         "",
         (
             f"Startbudget {setup.budget}, Schrittkosten {setup.local_step_cost}, "
+            f"tokens_per_unit {setup.tokens_per_unit}, "
             f"Obergrenze {setup.steps}, n={setup.n}, Seeds {setup.seeds[0]} bis {setup.seeds[-1]}."
         ),
         "",
@@ -283,13 +324,14 @@ def render(results: list[SetupResult]) -> str:
             "# Gruppenvergleich",
             "",
             (
-                "Lokaler Erzeuger, dieselben Seeds in H, P und K. "
+                "Lokaler Erzeuger, dieselben Seeds in H, P, K, H2 und P2. "
                 "Die Maße sind bester bestätigter Held-out-Radius, überlebte Schritte, "
                 "Todesanteil und Endbudget. Die Streuung ist die Stichprobenstreuung. "
-                "Die gepaarte Differenz ist der Mittelwert von H minus P beziehungsweise "
-                "P minus K über die Seeds. Das 95-%-Intervall kommt aus 10000 "
+                "Die gepaarten Differenzen sind H minus P, P minus K, H2 minus P2 und "
+                "P2 minus K. Das 95-%-Intervall kommt aus 10000 "
                 f"Bootstrap-Ziehungen mit Seed {BOOTSTRAP_SEED}, Grenzen an den sortierten "
-                f"Indizes {BOOTSTRAP_LOW} und {BOOTSTRAP_HIGH}. Weitere Maße sind nicht enthalten."
+                f"Indizes {BOOTSTRAP_LOW} und {BOOTSTRAP_HIGH}. "
+                "Die Überlebenskurve steht in `survival.svg`. Weitere Maße sind nicht enthalten."
             ),
             "",
         ]
@@ -298,13 +340,83 @@ def render(results: list[SetupResult]) -> str:
     return intro + "\n" + body + "\n"
 
 
-def render_reports() -> str:
-    return render([evaluate(SCARCITY), evaluate(REFERENCE)])
+def alive_fraction(outcomes: tuple[SeedOutcome, ...] | list[SeedOutcome], horizon: int) -> list[float]:
+    """Anteil der Seeds, die Schritt s noch erreicht haben. s läuft von 0 bis zur Obergrenze."""
+    total = len(outcomes)
+    if total == 0 or horizon < 0:
+        raise ValueError("need outcomes and a horizon")
+    return [sum(item.steps >= step for item in outcomes) / total for step in range(horizon + 1)]
 
 
-def write_report(path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render_reports(), encoding="utf-8")
+def survival_svg(curves: dict[str, list[float]]) -> str:
+    """Eine Linie je Gruppe, mit Achsenbeschriftung und Legende."""
+    if not curves:
+        raise ValueError("no curves")
+    horizon = len(next(iter(curves.values()))) - 1
+    width = 800
+    height = 520
+    left, top, right, bottom = 72, 28, 24, 96
+    plot_w = width - left - right
+    plot_h = height - top - bottom
+
+    def point(step: int, fraction: float) -> tuple[float, float]:
+        x = left + (0 if horizon == 0 else plot_w * step / horizon)
+        y = top + plot_h * (1 - fraction)
+        return x, y
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+        '<rect width="100%" height="100%" fill="#f7f4ee"/>',
+        f'<line x1="{left}" y1="{top}" x2="{left}" y2="{top + plot_h}" stroke="#1c1a17"/>',
+        f'<line x1="{left}" y1="{top + plot_h}" x2="{left + plot_w}" y2="{top + plot_h}" stroke="#1c1a17"/>',
+    ]
+    for fraction, label in ((0, "0"), (0.5, "0.5"), (1, "1")):
+        _x, y = point(0, fraction)
+        parts.append(f'<line x1="{left - 4}" y1="{y:.1f}" x2="{left}" y2="{y:.1f}" stroke="#1c1a17"/>')
+        parts.append(
+            f'<text x="{left - 8}" y="{y + 4:.1f}" text-anchor="end" font-size="13" fill="#1c1a17">{label}</text>'
+        )
+    for step in (0, horizon // 2, horizon):
+        x, y = point(step, 0)
+        parts.append(f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{x:.1f}" y2="{y + 4:.1f}" stroke="#1c1a17"/>')
+        parts.append(
+            f'<text x="{x:.1f}" y="{y + 20:.1f}" text-anchor="middle" font-size="13" fill="#1c1a17">{step}</text>'
+        )
+    parts.append(
+        f'<text x="{left + plot_w / 2:.1f}" y="{height - 58}" text-anchor="middle" font-size="15" fill="#1c1a17">Schritt</text>'
+    )
+    parts.append(
+        f'<text x="22" y="{top + plot_h / 2:.1f}" text-anchor="middle" font-size="15" fill="#1c1a17" transform="rotate(-90 22 {top + plot_h / 2:.1f})">Anteil lebend</text>'
+    )
+    for name, curve in curves.items():
+        coords = " ".join(f"{point(step, fraction)[0]:.1f},{point(step, fraction)[1]:.1f}" for step, fraction in enumerate(curve))
+        color = CURVE_COLOR[name]
+        parts.append(f'<polyline fill="none" stroke="{color}" stroke-width="2" points="{coords}"/>')
+    legend_y = height - 28
+    for index, name in enumerate(curves):
+        x = left + index * 110
+        color = CURVE_COLOR[name]
+        parts.append(f'<line x1="{x}" y1="{legend_y}" x2="{x + 28}" y2="{legend_y}" stroke="{color}" stroke-width="3"/>')
+        parts.append(
+            f'<text x="{x + 34}" y="{legend_y + 4}" font-size="14" fill="#1c1a17">{name}</text>'
+        )
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
+
+
+def render_reports() -> tuple[str, str]:
+    result = evaluate(scarcity())
+    curves = {
+        group: alive_fraction(result.outcomes[group], result.setup.steps) for group in GROUPS
+    }
+    return render([result]), survival_svg(curves)
+
+
+def write_report(directory: Path) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    markdown, graphic = render_reports()
+    (directory / "group-comparison.md").write_text(markdown, encoding="utf-8")
+    (directory / "survival.svg").write_text(graphic, encoding="utf-8")
 
 
 def table(
@@ -323,7 +435,7 @@ def table(
 
 
 def main() -> None:
-    write_report(Path("docs/results/group-comparison.md"))
+    write_report(Path("docs/results"))
 
 
 if __name__ == "__main__":

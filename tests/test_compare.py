@@ -5,20 +5,27 @@ from pathlib import Path
 import pytest
 
 from ki_hormone.budget import reward_tokens
+from ki_hormone.calibrate import CALIBRATED_TOKENS_PER_UNIT, choose_tokens
 from ki_hormone.compare import (
     BOOTSTRAP_HIGH,
     BOOTSTRAP_LOW,
     BOOTSTRAP_SEED,
     CONTRASTS,
     METRICS,
-    REFERENCE,
-    SCARCITY,
     SeedOutcome,
     _contrasts,
+    alive_fraction,
     paired_interval,
     render_reports,
+    scarcity,
     summarize,
+    survival_svg,
 )
+from ki_hormone.events import EventLog, read_jsonl
+from ki_hormone.generators import LocalImprovementGenerator, RandomGenerator
+from ki_hormone.hormones import HormoneState
+from ki_hormone.policy import PolicyView, energy_stress, model_temperature, policy_view
+from ki_hormone.simulation import RunConfig, run_simulation
 from ki_hormone.events import EventLog, read_jsonl
 from ki_hormone.generators import LocalImprovementGenerator, RandomGenerator
 from ki_hormone.simulation import RunConfig, run_simulation
@@ -204,7 +211,12 @@ def test_bootstrap_interval_is_stable_and_collapses_when_flat():
 
 def test_contrasts_are_paired_on_the_declared_metrics_only():
     assert METRICS == ("Radius", "Schritte", "Todesanteil", "Endbudget")
-    assert CONTRASTS == (("H", "P", "H−P"), ("P", "K", "P−K"))
+    assert CONTRASTS == (
+        ("H", "P", "H−P"),
+        ("P", "K", "P−K"),
+        ("H2", "P2", "H2−P2"),
+        ("P2", "K", "P2−K"),
+    )
     left = [
         SeedOutcome(0, 1.0, 10, False, 100),
         SeedOutcome(1, 3.0, 10, True, 50),
@@ -213,28 +225,46 @@ def test_contrasts_are_paired_on_the_declared_metrics_only():
         SeedOutcome(0, 0.0, 8, False, 80),
         SeedOutcome(1, 1.0, 8, False, 40),
     ]
-    rows = _contrasts({"H": left, "P": right, "K": right})
+    rows = _contrasts({"H": left, "P": right, "K": right, "H2": left, "P2": right})
     found = {(item.name, item.metric): item for item in rows}
     assert set(found) == {(name, metric) for _left, _right, name in CONTRASTS for metric in METRICS}
     assert found[("H−P", "Radius")].mean == pytest.approx(1.5)
     assert found[("H−P", "Todesanteil")].mean == pytest.approx(0.5)
-    assert found[("P−K", "Endbudget")].mean == pytest.approx(0.0)
+    assert found[("H2−P2", "Radius")].mean == pytest.approx(1.5)
+    assert found[("P2−K", "Endbudget")].mean == pytest.approx(0.0)
     assert found[("P−K", "Endbudget")].low == pytest.approx(0.0)
     assert found[("P−K", "Endbudget")].high == pytest.approx(0.0)
 
 
-def test_declared_setups_and_a_short_costed_summary():
-    assert (SCARCITY.budget, SCARCITY.local_step_cost, SCARCITY.steps, SCARCITY.n) == (5000, 97, 150, 5)
-    assert SCARCITY.seeds == tuple(range(100))
-    assert (REFERENCE.budget, REFERENCE.local_step_cost, REFERENCE.steps) == (100_000, 0, 80)
-    assert REFERENCE.seeds == SCARCITY.seeds
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "python -m ki_hormone.compare" in readme
-    assert "docs/results/group-comparison.md" in readme
-    rows = summarize(seeds=(0, 1), steps=2, budget=5000, local_step_cost=97)
-    assert [row.group for row in rows] == ["H", "P", "K"]
-    assert all(row.steps_mean == pytest.approx(2) for row in rows)
-    assert all(row.radius_mean >= 0 for row in rows)
+def test_mild_stress_is_0_6_and_the_original_rule_stays_at_1(tmp_path: Path):
+    assert energy_stress("H2") == pytest.approx(0.6)
+    assert energy_stress("P2") == pytest.approx(0.6)
+    assert energy_stress("H") == pytest.approx(1.0)
+    assert energy_stress("P") == pytest.approx(1.0)
+    assert energy_stress("K") is None
+    shifted = HormoneState()
+    shifted.n = 0.9
+    assert policy_view(shifted, "H2").n == pytest.approx(0.9)
+    assert policy_view(shifted, "P2").n == pytest.approx(0.5)
+    assert model_temperature(PolicyView(0.5, 0.8, 0.5, 0.5, 0.5), 0.6, group="H2") == pytest.approx(0.72)
+    assert model_temperature(PolicyView(0.5, 0.8, 0.5, 0.5, 0.5), 0.6, group="K") == pytest.approx(0.3)
+    first_need = 1
+    balance = 5000
+    while balance * 5 > 5000 * 2:
+        balance -= 97
+        first_need += 1
+    for group, expected in (("H", 1.0), ("P", 1.0), ("H2", 0.6), ("P2", 0.6), ("K", 0.3)):
+        events = _run(
+            tmp_path / group,
+            _dry_generator(),
+            steps=first_need,
+            budget_tokens=5000,
+            local_step_cost=97,
+            group=group,
+        )
+        temperatures = _temperatures(events)
+        assert temperatures[0] == pytest.approx(0.3)
+        assert temperatures[first_need - 1] == pytest.approx(expected)
 
 
 def test_group_comparison_without_cost_still_matches_placebo_and_control():
@@ -244,6 +274,38 @@ def test_group_comparison_without_cost_still_matches_placebo_and_control():
     assert rows[1].death_rate == pytest.approx(0)
 
 
+def test_survival_curve_counts_completed_steps_and_labels_the_axes():
+    outcomes = [
+        SeedOutcome(0, 0.0, 62, True, 40),
+        SeedOutcome(1, 0.1, 150, False, 100),
+    ]
+    curve = alive_fraction(outcomes, 150)
+    assert curve[0] == pytest.approx(1)
+    assert curve[62] == pytest.approx(1)
+    assert curve[63] == pytest.approx(0.5)
+    assert curve[150] == pytest.approx(0.5)
+    graphic = survival_svg({name: curve for name in ("H", "P", "K", "H2", "P2")})
+    assert "Anteil lebend" in graphic
+    assert ">Schritt</text>" in graphic
+    for name in ("H", "P", "K", "H2", "P2"):
+        assert f">{name}</text>" in graphic
+
+
+def test_declared_setup_uses_the_locked_food_and_separate_seeds():
+    setup = scarcity()
+    assert (setup.budget, setup.local_step_cost, setup.steps, setup.n) == (5000, 97, 150, 5)
+    assert setup.seeds == tuple(range(100))
+    assert setup.tokens_per_unit == CALIBRATED_TOKENS_PER_UNIT == 70835
+    assert choose_tokens({70834: 49, 70835: 50, 70836: 50}) == 70835
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "python -m ki_hormone.compare" in readme
+    assert "python -m ki_hormone.calibrate" in readme
+    rows = summarize(seeds=(0, 1), steps=2, budget=5000, local_step_cost=97)
+    assert [row.group for row in rows] == ["H", "P", "K", "H2", "P2"]
+    assert all(row.steps_mean == pytest.approx(2) for row in rows)
+
+
 def test_committed_table_matches_the_script():
-    path = ROOT / "docs/results/group-comparison.md"
-    assert path.read_text(encoding="utf-8") == render_reports()
+    markdown, graphic = render_reports()
+    assert (ROOT / "docs/results/group-comparison.md").read_text(encoding="utf-8") == markdown
+    assert (ROOT / "docs/results/survival.svg").read_text(encoding="utf-8") == graphic

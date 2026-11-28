@@ -16,6 +16,8 @@ from ki_hormone.llm import LlmFailure
 from ki_hormone.policy import (
     GROUPS,
     DebitWindow,
+    STRESS_TEMPERATURE,
+    energy_stress,
     energy_temperature,
     local_sigma,
     model_temperature,
@@ -242,7 +244,13 @@ def run_simulation(
             sigma = None
             return
         view = policy_view(hormones, config.group)
-        base = energy_temperature(account.balance, start_budget, energy_rule=config.group != "K")
+        stress = energy_stress(config.group)
+        base = energy_temperature(
+            account.balance,
+            start_budget,
+            energy_rule=stress is not None,
+            stress=STRESS_TEMPERATURE if stress is None else stress,
+        )
         restart = should_restart(dry_steps, view.patience, best_centers is not None)
         if restart:
             dry_steps = 0
