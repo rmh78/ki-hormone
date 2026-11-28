@@ -1,6 +1,6 @@
 name: ci
 
-"on":
+on:
   pull_request:
 
 concurrency:
@@ -26,4 +26,6 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest
       - run: npm install --no-save --prefix "$RUNNER_TEMP/openspec" @fission-ai/openspec@2.2.0
-      - run: "$RUNNER_TEMP/openspec/node_modules/.bin/openspec" validate --changes --strict --no-interactive
+      - name: OpenSpec
+        run: |
+          "$RUNNER_TEMP/openspec/node_modules/.bin/openspec" validate --changes --strict --no-interactive
