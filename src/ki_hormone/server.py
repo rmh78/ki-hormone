@@ -19,6 +19,7 @@ from ki_hormone.simulation import RunConfig, RunControl, run_simulation
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 RUN_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 RUNS_DIR: web.AppKey[Path] = web.AppKey("runs_dir", Path)
+HUB: web.AppKey["RunHub"] = web.AppKey("hub", "RunHub")
 mimetypes.add_type("text/javascript", ".mjs")
 
 
@@ -26,6 +27,7 @@ def create_app(runs_dir: Path | None = None) -> web.Application:
     root = runs_dir or Path.cwd() / "runs"
     app = web.Application()
     app[RUNS_DIR] = root
+    app[HUB] = RunHub(root)
     app.router.add_get("/", index)
     app.router.add_get("/ws", websocket_handler)
     app.router.add_get("/api/runs", list_runs)
@@ -92,12 +94,143 @@ async def get_run(request: web.Request) -> web.Response:
     return web.Response(text=path.read_text(encoding="utf-8"), content_type="text/plain")
 
 
+class RunHub:
+    """Ein Lauf für alle Browser. Schließen einer Verbindung beendet ihn nicht."""
+
+    def __init__(self, runs_dir: Path) -> None:
+        self.runs_dir = runs_dir
+        self._lock = threading.Lock()
+        self._listeners: dict[str, tuple[asyncio.AbstractEventLoop, asyncio.Queue]] = {}
+        self._encoded: list[str] = []
+        self._generation = 0
+        self._starter: str | None = None
+        self._control: RunControl | None = None
+        self._thread: threading.Thread | None = None
+        self._log: EventLog | None = None
+
+    def subscribe(self, conn_id: str, loop: asyncio.AbstractEventLoop, queue: asyncio.Queue) -> tuple[list[str], str | None]:
+        with self._lock:
+            self._listeners[conn_id] = (loop, queue)
+            backlog = list(self._encoded)
+            if not backlog and self._starter is None:
+                return backlog, None
+            role = "starter" if conn_id == self._starter else "spectator"
+            return backlog, role
+
+    def unsubscribe(self, conn_id: str) -> None:
+        with self._lock:
+            self._listeners.pop(conn_id, None)
+
+    def deliver(self, event: dict, generation: int) -> None:
+        encoded = encode_event(event)
+        with self._lock:
+            if generation != self._generation:
+                return
+            self._encoded.append(encoded)
+            listeners = list(self._listeners.values())
+        for loop, queue in listeners:
+            loop.call_soon_threadsafe(queue.put_nowait, encoded)
+
+    def notify_roles(self) -> None:
+        with self._lock:
+            starter = self._starter
+            items = list(self._listeners.items())
+            visible = bool(self._encoded) or starter is not None
+        if not visible:
+            return
+        for conn_id, (loop, queue) in items:
+            role = "starter" if conn_id == starter else "spectator"
+            encoded = encode_event({"channel": "control", "ok": True, "role": role})
+            loop.call_soon_threadsafe(queue.put_nowait, encoded)
+
+    def pause(self) -> None:
+        with self._lock:
+            control = self._control
+        if control is not None:
+            control.pause()
+
+    def resume(self) -> None:
+        with self._lock:
+            control = self._control
+        if control is not None:
+            control.resume()
+
+    def stop(self) -> None:
+        self._halt()
+
+    def start(self, conn_id: str, data: dict) -> str | None:
+        parsed = _parse_start(data)
+        if isinstance(parsed, str):
+            return parsed
+        try:
+            generator = build_generator(data["generator"])
+        except MissingApiKey as exc:
+            return str(exc)
+        except (KeyError, ValueError) as exc:
+            return _redact(str(exc))
+        self._halt()
+        with self._lock:
+            self._generation += 1
+            generation = self._generation
+            self._encoded.clear()
+            self._starter = conn_id
+            run_id = str(uuid.uuid4())
+            log = EventLog(self.runs_dir / f"{run_id}.jsonl", run_id)
+            control = RunControl()
+            self._log = log
+            self._control = control
+        control.on_pause = lambda: log.emit("run_paused", {})
+        control.on_resume = lambda: log.emit("run_resumed", {})
+        log.listen(lambda event, gen=generation: self.deliver(event, gen))
+
+        def worker() -> None:
+            try:
+                run_simulation(parsed, log, generator, control)
+            except Exception as exc:
+                if not log.closed:
+                    log.emit(
+                        "run_finished",
+                        {
+                            "steps_completed": 0,
+                            "best_radius": None,
+                            "reason": "error",
+                            "message": _redact(str(exc)),
+                        },
+                    )
+            finally:
+                log.close()
+
+        thread = threading.Thread(target=worker, daemon=True)
+        with self._lock:
+            self._thread = thread
+        thread.start()
+        self.notify_roles()
+        return None
+
+    def _halt(self) -> None:
+        with self._lock:
+            control = self._control
+            thread = self._thread
+            log = self._log
+        if control is not None:
+            control.stop()
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=2)
+        with self._lock:
+            if thread is None or not thread.is_alive():
+                if log is not None and not log.closed:
+                    log.close()
+            self._control = None
+            self._thread = None
+
+
 async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
     socket = web.WebSocketResponse()
     await socket.prepare(request)
+    hub: RunHub = request.app[HUB]
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue()
-    holder: dict = {"thread": None, "control": None, "log": None}
+    conn_id = str(uuid.uuid4())
 
     async def pump() -> None:
         while True:
@@ -112,9 +245,11 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
                 return
 
     sender = asyncio.create_task(pump())
-
-    def publish(event: dict) -> None:
-        loop.call_soon_threadsafe(queue.put_nowait, encode_event(event))
+    backlog, role = hub.subscribe(conn_id, loop, queue)
+    for item in backlog:
+        queue.put_nowait(item)
+    if role is not None:
+        queue.put_nowait(encode_event({"channel": "control", "ok": True, "role": role}))
 
     try:
         async for message in socket:
@@ -129,63 +264,19 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
                 continue
             action = data.get("action")
             if action == "start":
-                _stop_holder(holder)
-                parsed = _parse_start(data)
-                if isinstance(parsed, str):
-                    await socket.send_str(_control_message(parsed))
-                    continue
-                generator_name = data["generator"]
-                try:
-                    generator = build_generator(generator_name)
-                except MissingApiKey as exc:
-                    await socket.send_str(_control_message(str(exc)))
-                    continue
-                except (KeyError, ValueError) as exc:
-                    await socket.send_str(_control_message(_redact(str(exc))))
-                    continue
-                run_id = str(uuid.uuid4())
-                log = EventLog(request.app[RUNS_DIR] / f"{run_id}.jsonl", run_id)
-                log.listen(publish)
-                control = RunControl()
-                control.on_pause = lambda: log.emit("run_paused", {})
-                control.on_resume = lambda: log.emit("run_resumed", {})
-                holder["control"] = control
-                holder["log"] = log
-
-                def worker(config: RunConfig = parsed, bound_log: EventLog = log, bound_control: RunControl = control, bound_generator=generator) -> None:
-                    try:
-                        run_simulation(config, bound_log, bound_generator, bound_control)
-                    except Exception as exc:
-                        if not bound_log.closed:
-                            bound_log.emit(
-                                "run_finished",
-                                {
-                                    "steps_completed": 0,
-                                    "best_radius": None,
-                                    "reason": "error",
-                                    "message": _redact(str(exc)),
-                                },
-                            )
-                    finally:
-                        bound_log.close()
-
-                thread = threading.Thread(target=worker, daemon=True)
-                holder["thread"] = thread
-                thread.start()
+                error = hub.start(conn_id, data)
+                if error:
+                    await socket.send_str(_control_message(error))
             elif action == "pause":
-                control = holder.get("control")
-                if control is not None:
-                    control.pause()
+                hub.pause()
             elif action == "resume":
-                control = holder.get("control")
-                if control is not None:
-                    control.resume()
+                hub.resume()
             elif action == "stop":
-                _stop_holder(holder)
+                hub.stop()
             else:
                 await socket.send_str(_control_message("unknown action"))
     finally:
-        _stop_holder(holder)
+        hub.unsubscribe(conn_id)
         await queue.put(None)
         sender.cancel()
         try:
@@ -193,21 +284,6 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
         except asyncio.CancelledError:
             pass
     return socket
-
-
-def _stop_holder(holder: dict) -> None:
-    control = holder.get("control")
-    if control is not None:
-        control.stop()
-    thread = holder.get("thread")
-    if thread is not None and thread.is_alive():
-        thread.join(timeout=2)
-    log = holder.get("log")
-    if log is not None:
-        log.close()
-    holder["control"] = None
-    holder["thread"] = None
-    holder["log"] = None
 
 
 def _redact(text: str) -> str:
