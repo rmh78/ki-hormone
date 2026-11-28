@@ -98,6 +98,11 @@ h2 {
   white-space: nowrap;
 }
 
+#link[data-state="open"] {
+  color: var(--paper);
+  border-color: var(--brass);
+}
+
 main {
   min-height: 0;
   min-width: 0;

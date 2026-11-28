@@ -23,9 +23,17 @@ HUB: web.AppKey["RunHub"] = web.AppKey("hub", "RunHub")
 mimetypes.add_type("text/javascript", ".mjs")
 
 
+@web.middleware
+async def no_store(request: web.Request, handler):
+    response = await handler(request)
+    if request.path == "/" or request.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 def create_app(runs_dir: Path | None = None) -> web.Application:
     root = runs_dir or Path.cwd() / "runs"
-    app = web.Application()
+    app = web.Application(middlewares=[no_store])
     app[RUNS_DIR] = root
     app[HUB] = RunHub(root)
     app.router.add_get("/", index)
@@ -252,8 +260,16 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
     backlog, role = hub.subscribe(conn_id, loop, queue)
     for item in backlog:
         queue.put_nowait(item)
-    if role is not None:
-        queue.put_nowait(encode_event({"channel": "control", "ok": True, "role": role}))
+    queue.put_nowait(
+        encode_event(
+            {
+                "channel": "control",
+                "ok": True,
+                "role": role,
+                "live": bool(backlog) or role is not None,
+            }
+        )
+    )
 
     try:
         async for message in socket:

@@ -1,11 +1,14 @@
 import asyncio
 import json
+import subprocess
 from pathlib import Path
 
 from aiohttp.test_utils import TestClient, TestServer
 
 from ki_hormone.events import read_jsonl
 from ki_hormone.server import STATIC_DIR, create_app
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 async def _client(runs: Path):
@@ -23,6 +26,9 @@ def test_index_has_empty_reference_and_names_the_source():
     assert "referenceRadius = null" in script
     assert 'id="llm-detail"' in html
     assert 'id="role"' in html
+    assert 'id="link"' in html
+    assert "verbunden" in script
+    assert "verbinde neu" in html
     assert 'id="group"' in html
     assert "du hast gestartet" in script
     assert "zuschauen" in script
@@ -47,6 +53,50 @@ def test_fake_provider_reports_tokens_without_a_key(tmp_path, monkeypatch):
     asyncio.run(_fake_provider(tmp_path))
 
 
+def test_pages_are_not_stored_in_the_cache(tmp_path):
+    asyncio.run(_pages_are_not_cached(tmp_path))
+
+
+def test_a_new_connection_backfills_the_current_run(tmp_path):
+    asyncio.run(_reconnect_backfills(tmp_path))
+
+
+def test_a_later_run_replaces_the_view():
+    from ki_hormone.replay import fold
+
+    events = [
+        {"type": "run_started", "seq": 1, "payload": {"n": 5, "seed": 1, "generator": "local", "group": "H"}},
+        {"type": "run_finished", "seq": 2, "payload": {"reason": "completed", "steps_completed": 1, "best_radius": 0.05}},
+        {"type": "run_started", "seq": 1, "payload": {"n": 9, "seed": 4, "generator": "local", "group": "P"}},
+        {
+            "type": "candidate_evaluated",
+            "seq": 2,
+            "payload": {
+                "step": 1,
+                "achieved_radius": 0.11,
+                "valid": True,
+                "centers": [],
+                "overlaps": [],
+                "boundary_violations": [],
+            },
+        },
+    ]
+    view = fold(events)
+    assert view["n"] == 9
+    assert view["seed"] == 4
+    assert view["group"] == "P"
+    assert view["generator"] == "local"
+    assert view["current_radius"] == 0.11
+    assert view["status"] == "running"
+    completed = subprocess.run(
+        ["node", str(ROOT / "tests" / "connection_cli.mjs")],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.stdout == ""
+
+
 def test_gemini_without_key_does_not_start(tmp_path, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     asyncio.run(_gemini_without_key(tmp_path))
@@ -69,7 +119,8 @@ async def _page_and_live_log(tmp_path: Path):
                 data = json.loads(message.data)
                 if data.get("channel") == "control":
                     assert data.get("ok") is True
-                    assert data.get("role") == "starter"
+                    if data.get("role") is not None:
+                        assert data.get("role") == "starter"
                     continue
                 received.append(data)
                 if data.get("type") == "run_finished":
@@ -91,8 +142,10 @@ async def _invalid_start(tmp_path: Path):
             await socket.send_json(
                 {"action": "start", "n": 3, "seed": 1, "steps": 4, "generator": "random", "interval_ms": 0}
             )
-            message = await asyncio.wait_for(socket.receive(), timeout=5)
-            data = json.loads(message.data)
+            data = {}
+            while data.get("ok") is not False:
+                message = await asyncio.wait_for(socket.receive(), timeout=5)
+                data = json.loads(message.data)
             assert data["channel"] == "control"
             assert data["ok"] is False
         assert list(tmp_path.glob("*.jsonl")) == []
@@ -293,6 +346,50 @@ async def _spectator_pauses(tmp_path: Path):
         await client.close()
 
 
+async def _pages_are_not_cached(tmp_path: Path):
+    client = await _client(tmp_path)
+    try:
+        for path in ("/", "/static/style.css", "/static/app.mjs", "/static/reducer.mjs", "/static/connection.mjs"):
+            response = await client.get(path)
+            assert response.status == 200
+            assert response.headers["Cache-Control"] == "no-store"
+    finally:
+        await client.close()
+
+
+async def _reconnect_backfills(tmp_path: Path):
+    client = await _client(tmp_path)
+    socket_a = await client.ws_connect("/ws")
+    try:
+        await socket_a.send_json(
+            {"action": "start", "n": 5, "seed": 2, "steps": 30, "generator": "local", "interval_ms": 40}
+        )
+        while True:
+            data = json.loads((await asyncio.wait_for(socket_a.receive(), timeout=5)).data)
+            if data.get("type") == "candidate_evaluated":
+                break
+        await socket_a.close()
+        socket_b = await client.ws_connect("/ws")
+        try:
+            messages = []
+            while True:
+                data = json.loads((await asyncio.wait_for(socket_b.receive(), timeout=5)).data)
+                if data.get("channel") == "control":
+                    continue
+                messages.append(data)
+                if messages[0]["type"] == "run_started" and any(
+                    item.get("type") == "candidate_evaluated" for item in messages
+                ):
+                    break
+            assert messages[0]["type"] == "run_started"
+            assert any(item.get("type") == "candidate_evaluated" for item in messages)
+            await socket_b.send_json({"action": "stop"})
+        finally:
+            await socket_b.close()
+    finally:
+        await client.close()
+
+
 async def _gemini_without_key(tmp_path: Path):
     client = await _client(tmp_path)
     try:
@@ -300,7 +397,9 @@ async def _gemini_without_key(tmp_path: Path):
             await socket.send_json(
                 {"action": "start", "n": 5, "seed": 1, "steps": 1, "generator": "gemini", "interval_ms": 0}
             )
-            data = json.loads((await asyncio.wait_for(socket.receive(), timeout=5)).data)
+            data = {}
+            while "error" not in data:
+                data = json.loads((await asyncio.wait_for(socket.receive(), timeout=5)).data)
             assert data["channel"] == "control"
             assert "GEMINI_API_KEY" in data["error"]
         assert list(tmp_path.glob("*.jsonl")) == []
