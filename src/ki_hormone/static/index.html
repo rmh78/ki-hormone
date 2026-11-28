@@ -80,18 +80,20 @@
         <ol id="ticker"></ol>
       </div>
 
-      <div class="charts">
-        <div class="chart-wrap">
-          <div class="chart-head">
-            <h2>Bester Radius</h2>
-            <label class="reference">
-              Referenz
-              <input id="reference" type="number" step="any" inputmode="decimal" placeholder="leer" aria-label="Referenzradius, leer lassen">
-            </label>
+      <div class="chart-column">
+        <div class="charts">
+          <div class="chart-wrap">
+            <div class="chart-head">
+              <h2>Bester Radius</h2>
+              <label class="reference">
+                Referenz
+                <input id="reference" type="number" step="any" inputmode="decimal" placeholder="leer" aria-label="Referenzradius, leer lassen">
+              </label>
+            </div>
+            <canvas id="chart" width="640" height="220" aria-label="Verlauf des besten Radius"></canvas>
           </div>
-          <canvas id="chart" width="640" height="220" aria-label="Verlauf des besten Radius"></canvas>
-          <p class="source">Quelle: <a href="https://www.packomania.com/csq/">https://www.packomania.com/csq/</a>. Es ist keiner hinterlegt.</p>
         </div>
+        <p class="source">Quelle: <a href="https://www.packomania.com/csq/">https://www.packomania.com/csq/</a>. Es ist keiner hinterlegt.</p>
       </div>
     </section>
 
