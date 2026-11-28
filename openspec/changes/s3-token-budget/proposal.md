@@ -24,9 +24,9 @@ Der Agent braucht einen Körper. Tokens sind die begrenzte Ressource, und nur be
 
 ## Impact
 
-- Baut auf dem Modellerzeuger aus Schritt 2 auf. Standard ist Groq. Schritt 1 bleibt ohne Budget.
-- Abgebucht wird die Tokenzahl aus `usage` der API-Antwort.
-- Das harte Tageslimit aus Schritt 2, voreingestellt 200000 Tokens und 1000 Anfragen für `openai/gpt-oss-20b`, ist eine reale Knappheit neben dem internen Konto. Es stoppt weitere Aufrufe, setzt das Konto aber nicht auf null und löst allein keinen Tod aus.
+- Baut auf dem Modellerzeuger aus Schritt 2 auf. Standard ist Gemini. Schritt 1 bleibt ohne Budget.
+- Abgebucht wird `usageMetadata.totalTokenCount` der Gemini-Antwort, und bei einem optionalen Groq-Aufruf die dortige `usage`-Summe.
+- Das konfigurierte Tageslimit aus Schritt 2 ist eine reale Knappheit neben dem internen Konto. Solange es der Platzhalter ist, sind das 10 Anfragen und 20000 Tokens pro Tag. Es stoppt weitere Aufrufe, setzt das Konto aber nicht auf null und löst allein keinen Tod aus.
 - Die Höhe der Belohnung ist eine einstellbare Umrechnung von Radiuszuwachs in Tokens.
 - Noch keine Hormone und keine Generationen.
 

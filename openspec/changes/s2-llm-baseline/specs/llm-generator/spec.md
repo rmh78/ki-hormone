@@ -2,77 +2,86 @@
 
 ## Purpose
 
-Holt Kandidaten von einem Sprachmodell, ohne Hormone und ohne eigenes Güteurteil. Standard ist die kostenlose Groq-API. Ollama ist die lokale Alternative auf einem Rechner mit wenig RAM.
+Holt Kandidaten von einem Sprachmodell, ohne Hormone und ohne eigenes Güteurteil. Standard ist die Gemini API im Free Tier. Groq ist optional, Ollama die lokale Alternative.
 
 ## ADDED Requirements
 
-### Requirement: Groq als Standard
-Der Standard-Erzeuger MUST die Groq-API mit dem Modell `openai/gpt-oss-20b` nutzen. Basisadresse und Modellname MUST konfigurierbar sein. Die voreingestellte Basisadresse MUST `https://api.groq.com/openai/v1` sein.
+### Requirement: Gemini als Standard
+Der Standard-Erzeuger MUST die Gemini API mit dem Modell `gemini-3.6-flash` nutzen. Basisadresse und Modellname MUST konfigurierbar sein. Die voreingestellte Basisadresse MUST `https://generativelanguage.googleapis.com/v1beta` sein.
 
 #### Scenario: Ungesetzter Anbieter
 - **WHEN** ein Modelllauf ohne gesetzten Anbieter startet
-- **THEN** gehen die Anfragen an Groq mit dem Modell `openai/gpt-oss-20b`
+- **THEN** gehen die Anfragen an Gemini mit dem Modell `gemini-3.6-flash`
 
-#### Scenario: Andere Basisadresse
-- **WHEN** eine andere Basisadresse gesetzt ist
-- **THEN** gehen die Anfragen an diese Adresse
+#### Scenario: Anderes Modell
+- **WHEN** ein anderer Modellname gesetzt ist
+- **THEN** verwendet der Lauf diesen Namen
 
 ### Requirement: Schlüssel nur aus der Umgebung
-Der Groq-Schlüssel MUST aus der Umgebungsvariable `GROQ_API_KEY` kommen. Er MUST nicht im Repository, im Protokoll, in Ereignissen oder in Fehlermeldungen stehen. Fehlt er, MUST ein Groq-Lauf nicht starten.
+Der Gemini-Schlüssel MUST aus der Umgebungsvariable `GEMINI_API_KEY` kommen. Er MUST nicht im Repository, im Protokoll, in Ereignissen oder in Fehlermeldungen stehen. Fehlt er, MUST ein Gemini-Lauf nicht starten.
 
 #### Scenario: Schlüssel fehlt
-- **WHEN** der Anbieter Groq ist und `GROQ_API_KEY` leer ist
+- **WHEN** der Anbieter Gemini ist und `GEMINI_API_KEY` leer ist
 - **THEN** startet der Lauf nicht
 
 #### Scenario: Protokoll
-- **WHEN** ein Groq-Lauf Ereignisse schreibt
+- **WHEN** ein Gemini-Lauf Ereignisse schreibt
 - **THEN** enthält keine Zeile den Schlüsselwert
 
-### Requirement: Konfigurierbare Grenzen
-RPM, RPD, TPM und TPD MUST einzeln konfigurierbar sein. Ungesetzt MUST sie 30, 1000, 8000 und 200000 sein.
+### Requirement: Platzhalter statt erfundener Grenzen
+RPM, RPD und Tokens pro Tag MUST einzeln konfigurierbar sein. Ungesetzt MUST sie die Platzhalter 2, 10 und 20000 sein, und die Kennzeichnung `limits_are_placeholders` MUST wahr sein. Diese Zahlen MUST nicht als Google-Quota gelten.
 
-#### Scenario: Defaults
+#### Scenario: Nichts gesetzt
 - **WHEN** keine Grenze gesetzt ist
-- **THEN** gelten 30 Anfragen pro Minute, 1000 pro Tag, 8000 Tokens pro Minute und 200000 Tokens pro Tag
+- **THEN** gelten 2 Anfragen pro Minute, 10 pro Tag und 20000 Tokens pro Tag
+- **AND** die Ereignisse kennzeichnen die Grenzen als Platzhalter
 
-#### Scenario: Überschriebenes Tageslimit
-- **WHEN** TPD auf einen anderen positiven Wert gesetzt ist
-- **THEN** gilt dieser Wert statt 200000
+#### Scenario: Aus AI Studio übernommen
+- **WHEN** die drei Grenzen gesetzt sind und `limits_are_placeholders` falsch ist
+- **THEN** gelten die gesetzten Zahlen
+- **AND** die Ereignisse kennzeichnen sie nicht als Platzhalter
 
 ### Requirement: Backoff und Tagesstopp
-Bei HTTP 429 MUST der Lauf `retry-after` in Sekunden abwarten, wenn der Header vorhanden ist. Sonst MUST er exponentiell und gedeckelt warten. Ein Minutenlimit MUST danach erneut versuchen. Ein ausgeschöpftes Tageslimit MUST den Lauf mit dem Grund `provider_daily_limit` anhalten und MUST nicht weiter anfragen.
+Bei HTTP 429 MUST der Lauf `Retry-After` in Sekunden abwarten, wenn der Header vorhanden ist. Sonst MUST er exponentiell und auf 60 Sekunden gedeckelt warten. Eine kurze Sperre MUST danach erneut versucht werden. Ein ausgeschöpftes Tageslimit MUST den Lauf mit dem Grund `provider_daily_limit` anhalten.
 
-#### Scenario: retry-after
-- **WHEN** Groq 429 mit `retry-after` 2 antwortet
+#### Scenario: Retry-After
+- **WHEN** die API 429 mit `Retry-After` 2 antwortet
 - **THEN** wartet der Lauf mindestens 2 Sekunden vor dem nächsten Versuch
 
-#### Scenario: Tagesanfragen aufgebraucht
-- **WHEN** die verbleibenden Tagesanfragen 0 sind
+#### Scenario: Tageslimit erreicht
+- **WHEN** der lokale Zähler die gesetzte RPD oder die gesetzten Tokens pro Tag erreicht
 - **THEN** endet der Lauf mit `provider_daily_limit`
 - **AND** es geht keine weitere Modellanfrage hinaus
 
-### Requirement: Tokenzahl aus der Antwort
-Die protokollierte Tokenzahl MUST `prompt_tokens` plus `completion_tokens` aus `usage` sein. Gegen die lokalen Grenzen MUST der Lauf gemeldete Cached-Tokens davon abziehen. Fehlt `usage`, MUST keine Zahl geschätzt werden und der Schritt MUST ein Fehler sein.
+### Requirement: Tokenzahl aus usageMetadata
+Die protokollierte Tokenzahl MUST `usageMetadata.totalTokenCount` sein. Fehlt `usageMetadata`, MUST keine Zahl geschätzt werden und der Schritt MUST ein Fehler sein.
 
-#### Scenario: usage vorhanden
-- **WHEN** die Antwort 80 Prompt-Tokens und 40 Completion-Tokens meldet
+#### Scenario: Metadaten vorhanden
+- **WHEN** die Antwort `totalTokenCount` 120 meldet
 - **THEN** ist die protokollierte Tokenzahl 120
 
-#### Scenario: usage fehlt
-- **WHEN** die Antwort kein `usage`-Objekt hat
+#### Scenario: Metadaten fehlen
+- **WHEN** die Antwort kein `usageMetadata` hat
 - **THEN** schreibt der Lauf keine geschätzte Tokenzahl
 - **AND** der Schritt endet als Fehler
 
+### Requirement: Groq als optionaler Anbieter
+Groq MUST nur laufen, wenn der Anbieter ausdrücklich `groq` ist. Schlüssel ist dann `GROQ_API_KEY`, das Modell voreingestellt `openai/gpt-oss-20b`. Die Schnittstelle MUST dieselbe `propose`-Funktion sein.
+
+#### Scenario: Nicht gewählt
+- **WHEN** der Anbieter Gemini ist
+- **THEN** geht keine Anfrage an Groq
+
+#### Scenario: Ausdrücklich gewählt
+- **WHEN** der Anbieter `groq` ist und `GROQ_API_KEY` gesetzt ist
+- **THEN** nutzt der Lauf Groq über dieselbe Schnittstelle
+
 ### Requirement: Ollama als lokale Alternative
-Ollama MUST über dieselbe `propose`-Schnittstelle wählbar sein. Die erlaubten Modelle MUST `llama3.2:3b` und `gemma4:e4b` sein. Die Voreinstellung MUST `llama3.2:3b` sein. Ollama MUST kein Cloud-Modell ansprechen und MUST kein Modell herunterladen.
+Ollama MUST über dieselbe `propose`-Schnittstelle wählbar sein. Das Modell MUST `llama3.2:3b` sein. Ollama MUST kein Cloud-Modell ansprechen und MUST kein Modell herunterladen.
 
-#### Scenario: Lokale Voreinstellung
-- **WHEN** der Anbieter Ollama ist und kein Modell gesetzt ist
+#### Scenario: Lokaler Anbieter
+- **WHEN** der Anbieter Ollama ist
 - **THEN** lautet das Modell `llama3.2:3b`
-
-#### Scenario: Unbekanntes lokales Modell
-- **WHEN** ein anderes Modell als `llama3.2:3b` oder `gemma4:e4b` verlangt wird
-- **THEN** startet der Lauf nicht
 
 ### Requirement: Kandidaten als JSON
 Der Erzeuger MUST je Schritt genau n Mittelpunkte als JSON verlangen. Ein unlesbarer Antworttext MUST einmal wiederholt werden. Danach MUST der Schritt ohne Kandidat enden.
@@ -86,7 +95,7 @@ Der Erzeuger MUST je Schritt genau n Mittelpunkte als JSON verlangen. Ein unlesb
 - **THEN** übernimmt der Lauf aus diesem Schritt keine Lage
 
 ### Requirement: Ausfall ist sichtbar
-Ist Groq oder Ollama beim Start nicht erreichbar, MUST der Lauf enden, ohne Kandidaten zu erfinden.
+Ist der gewählte Dienst beim Start nicht erreichbar, MUST der Lauf enden, ohne Kandidaten zu erfinden.
 
 #### Scenario: Dienst antwortet nicht
 - **WHEN** die Basisadresse die Verbindung ablehnt

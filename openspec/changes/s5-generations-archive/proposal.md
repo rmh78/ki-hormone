@@ -26,7 +26,7 @@ Ein einzelner Agent endet bei null. Das Experiment braucht danach ein Archiv, da
 ## Impact
 
 - Mehr als zwei Stämme sind nicht spezifiziert, weil die Untergrenze nur für zwei Stämme genannt ist. Ein Lauf mit einer anderen Zahl startet nicht.
-- Die vorgesehene Paarung ist Stamm Groq mit `openai/gpt-oss-20b` aus Schritt 2 und Stamm Gemini Free Tier. Gemini wird hier nicht angebunden, bekommt kein Limit und keinen Schlüssel.
+- Die vorgesehene Paarung ist Stamm Gemini mit `gemini-3.6-flash` aus Schritt 2 und Stamm Groq als optionaler zweiter Anbieter. Groq wird in diesem Schritt nicht angebunden. Die Gemini-Grenzen bleiben die Platzhalter aus Schritt 2, bis sie aus AI Studio ersetzt werden.
 - Der Innenzustand aus Schritt 4 wird nicht vererbt.
 
 ## Done When

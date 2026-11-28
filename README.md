@@ -55,7 +55,7 @@ openspec validate --all --strict
 
 ## Noch nicht gebaut
 
-Die Schritte S2 bis S5 sind Änderungsvorschläge und werden in diesem Stand nicht ausgeführt. S2 plant als Standard die kostenlose Groq-API mit `openai/gpt-oss-20b`; Ollama mit `llama3.2:3b` oder `gemma4:e4b` bleibt die lokale Alternative. Danach kommen Tokenbudget, die fünf Hormone mit den Kontrollbedingungen, dann QD-Archiv und Generationen aus Stamm, Familie und Agent. Gemini Free Tier ist als möglicher zweiter Stamm vorgemerkt.
+Die Schritte S2 bis S5 sind Änderungsvorschläge und werden in diesem Stand nicht ausgeführt. S2 plant als Standard die Gemini API im Free Tier mit `gemini-3.6-flash`. Groq bleibt der optionale zweite Anbieter, Ollama mit `llama3.2:3b` die lokale Alternative. Danach kommen Tokenbudget, die fünf Hormone mit den Kontrollbedingungen, dann QD-Archiv und Generationen aus Stamm, Familie und Agent.
 
 ## Annahmen
 

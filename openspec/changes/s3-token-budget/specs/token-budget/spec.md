@@ -14,10 +14,10 @@ Ein Agent MUST mit einem positiven ganzzahligen Startbudget beginnen. Die Vorein
 - **THEN** steht das Konto auf 100000
 
 ### Requirement: Abbuchung echter Tokens
-Jeder ausgeführte Modellaufruf MUST die gemeldete Summe aus Prompt- und Antwort-Tokens abbuchen. Ein Aufruf, dessen Kosten das Restbudget übersteigen, MUST nicht ausgeführt werden.
+Jeder ausgeführte Modellaufruf MUST die von der API gemeldete Tokenzahl abbuchen. Bei Gemini ist das `totalTokenCount`. Ein Aufruf, dessen Kosten das Restbudget übersteigen, MUST nicht ausgeführt werden.
 
 #### Scenario: Bezahlbarer Aufruf
-- **WHEN** die API-Antwort in `usage` 120 Tokens meldet und das Konto höher steht
+- **WHEN** die Gemini-Antwort `totalTokenCount` 120 meldet und das Konto höher steht
 - **THEN** sinkt das Konto um 120
 
 #### Scenario: Zu teurer Aufruf
@@ -61,7 +61,7 @@ Die Nachprüfung MUST jede Koordinate auf das nächste Vielfache von `1e-6` rund
 - **AND** die Bestmarke ist wieder die letzte bestätigte Lage
 
 ### Requirement: Tagesgrenze als Knappheit
-Die konfigurierbare Tagesgrenze des Modellanbieters MUST weitere Modellaufrufe sperren, solange sie ausgeschöpft ist, auch wenn das interne Budget noch positiv ist. Diese Sperre MUST das interne Budget nicht auf null setzen und MUST nicht für sich den Tod auslösen. Ein Minutenlimit MUST mit Backoff überbrückt werden. Ungesetzt MUST die Tagesgrenze 200000 Tokens und 1000 Anfragen betragen.
+Die konfigurierbare Tagesgrenze des aktiven Anbieters MUST weitere Modellaufrufe sperren, solange sie ausgeschöpft ist, auch wenn das interne Budget noch positiv ist. Diese Sperre MUST das interne Budget nicht auf null setzen und MUST nicht für sich den Tod auslösen. Ein Minutenlimit MUST mit Backoff überbrückt werden. Für Gemini MUST die ungesetzte Grenze der Platzhalter aus Schritt 2 sein.
 
 #### Scenario: Tageslimit bei positivem Konto
 - **WHEN** die Tagesgrenze erreicht ist und das interne Budget positiv bleibt

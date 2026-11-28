@@ -27,7 +27,7 @@ Siehe proposal.md. Die Hierarchie und die Zahlen 5 Prozent, 20 Prozent und 5 Pro
 - Sitzverteilung: jeder Stamm erhält `floor(Anteil * Größe)`, die Restsitze gehen an die größten Nachkommastellen, Gleichstand an die kleinere Stamm-Id.
 - `n_migrants = floor(Größe * 0.05 + 0.5)`. Die letzten so vielen Agenten der neuen Generation tauschen den Stamm, den die Sitzverteilung ihnen gab.
 - Die Ansicht liest Stammbaum, Karte und Rangliste nur aus Ereignissen.
-- Die voreingesehene Paarung ist Stamm `groq` mit dem Standardmodell `openai/gpt-oss-20b` und Stamm `gemini` als Gemini Free Tier. Gemini ist nur der vorgesehene zweite Stamm. Dieser Schritt legt weder Modellname noch Grenzen noch einen API-Schlüssel für Gemini fest und ruft Gemini nicht auf. Die Anteilsregel für zwei Stämme bleibt unverändert.
+- Die voreingesehene Paarung ist Stamm `gemini` mit `gemini-3.6-flash` und Stamm `groq` mit `openai/gpt-oss-20b` als optionaler zweiter Stamm. Dieser Schritt ruft weder Gemini noch Groq auf und legt keinen neuen Schlüssel fest. Die Anteilsregel für zwei Stämme bleibt unverändert.
 
 ## Risks / Trade-offs
 
@@ -36,4 +36,4 @@ Siehe proposal.md. Die Hierarchie und die Zahlen 5 Prozent, 20 Prozent und 5 Pro
 
 ## Open Questions
 
-Welche Verhaltensachsen das Archiv später nutzen soll, bleibt offen. Der Default ist der Schwerpunkt. Die konkreten Gemini-Grenzen bleiben offen, bis der zweite Stamm angebunden wird.
+Welche Verhaltensachsen das Archiv später nutzen soll, bleibt offen. Der Default ist der Schwerpunkt. Die echten Gemini-Grenzen bleiben offen, bis sie aus AI Studio in die Platzhalter aus Schritt 2 eingesetzt sind.

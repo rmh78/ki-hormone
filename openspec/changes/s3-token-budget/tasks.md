@@ -8,7 +8,7 @@
 ## 2. Tod und Ansicht
 
 - [ ] 2.1 Prüfe, dass ein zu teurer Aufruf nicht ausgeführt wird, das Konto nie negativ wird und bei 0 ein `agent_died` den Lauf beendet.
-- [ ] 2.2 Prüfe, dass eine ausgeschöpfte Tagesgrenze von voreingestellt 200000 Tokens oder 1000 Anfragen weitere Aufrufe sperrt, ohne das interne Budget auf null zu setzen oder `agent_died` auszulösen, und dass ein Minutenlimit mit Backoff überbrückt wird.
+- [ ] 2.2 Prüfe, dass eine ausgeschöpfte Tagesgrenze weitere Aufrufe sperrt, ohne das interne Budget auf null zu setzen oder `agent_died` auszulösen. Für Gemini ist die ungesetzte Grenze der Platzhalter von 10 Anfragen und 20000 Tokens. Ein Minutenlimit wird mit Backoff überbrückt.
 - [ ] 2.3 Zeichne den Budgetverlauf in der Ansicht und prüfe an einem Protokoll, dass die Kurve dieselben Kontostände zeigt wie die Ereignisse.
 
 ## Workflow follow-up
