@@ -40,7 +40,7 @@ Vom Repo-Wurzelverzeichnis:
 python -m ki_hormone.compare
 ```
 
-Der Befehl schreibt `docs/results/group-comparison.md` und `docs/results/survival.svg`. Die Knappheit nutzt n=5, Startbudget 5000, 97 Tokens pro lokalem Schritt, höchstens 150 Schritte und `tokens_per_unit` 70835. Die Seeds 0 bis 99 sind für alle fünf Gruppen dieselben. Diesen Nahrungswert sucht
+Der Befehl schreibt `docs/results/group-comparison.md`, `docs/results/group-trajectories.svg` und `docs/results/hormone-decay.svg`. Das ist der Vergleich auf den Seeds 4000 bis 4199 und die Replikation auf 5000 bis 5199, in den gegenläufigen Regimen, mit ausgeschalteter Energie-Regel. Das Urteil folgt `docs/results/criterion.md`. Die ältere Knappheitstabelle bleibt im Git-Verlauf. Den Nahrungswert 70835 sucht
 
 ```bash
 python -m ki_hormone.calibrate

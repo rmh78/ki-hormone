@@ -16,6 +16,7 @@ from ki_hormone.budget import DEFAULT_BUDGET
 from ki_hormone.calibrate import BUDGET, CALIBRATED_TOKENS_PER_UNIT, N, STEP_COST, STEPS
 from ki_hormone.events import EventLog, read_jsonl
 from ki_hormone.generators import LocalImprovementGenerator
+from ki_hormone.policy import FIXED_TEMPERATURE, HORMONE_BASE
 from ki_hormone.regimes import hormone_trace, mean_regime_score, recovery_time
 from ki_hormone.simulation import RunConfig, run_simulation
 
@@ -68,6 +69,10 @@ class Setup:
     contrasts: tuple[tuple[str, str, str], ...] = ()
     regimes: bool = False
     metrics: tuple[str, ...] = ()
+    regime_mode: str = "stretch"
+    energy_rule: bool | None = None
+    fixed_temperature: float | None = None
+    per_group: bool = False
 
 
 def scarcity() -> Setup:
@@ -94,6 +99,8 @@ class SeedOutcome:
     regime_score: float = 0.0
     recovery: float = 0.0
     trace: tuple[tuple[int, float, float], ...] = ()
+    radius_lags: tuple[tuple[int, float], ...] = ()
+    hormones: tuple[tuple[float, float, float, float, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -148,6 +155,45 @@ def _end_budget(events: list[dict]) -> int:
     return 0
 
 
+def _radius_lags(events: list[dict]) -> tuple[tuple[int, float], ...]:
+    by_step: dict[int, float] = {}
+    for event in events:
+        if event.get("type") != "hormone_state":
+            continue
+        payload = event.get("payload", {})
+        step = payload.get("step")
+        radius = payload.get("best_radius")
+        if isinstance(step, bool) or not isinstance(step, int):
+            continue
+        if isinstance(radius, bool) or not isinstance(radius, (int, float)):
+            continue
+        by_step[step] = float(radius)
+    rows: list[tuple[int, float]] = []
+    for event in events:
+        if event.get("type") != "regime_changed":
+            continue
+        start = event.get("payload", {}).get("step")
+        if isinstance(start, bool) or not isinstance(start, int):
+            continue
+        for lag in range(-10, 31):
+            value = by_step.get(start + lag)
+            if value is not None:
+                rows.append((lag, value))
+    return tuple(rows)
+
+
+def _hormone_series(events: list[dict]) -> tuple[tuple[float, float, float, float, float], ...]:
+    rows = []
+    for event in events:
+        if event.get("type") != "hormone_state":
+            continue
+        payload = event["payload"]
+        rows.append(
+            (float(payload["d"]), float(payload["n"]), float(payload["s"]), float(payload["a"]), float(payload["c"]))
+        )
+    return tuple(rows)
+
+
 def _one(
     group: str,
     seed: int,
@@ -159,6 +205,15 @@ def _one(
     tokens_per_unit: int | None,
     setup: Setup,
 ) -> SeedOutcome:
+    energy_rule = setup.energy_rule
+    fixed_temperature = setup.fixed_temperature
+    if setup.per_group:
+        if group in FIXED_TEMPERATURE:
+            energy_rule, fixed_temperature = False, FIXED_TEMPERATURE[group]
+        elif group in {"H", "HN", "HA", "HS"}:
+            energy_rule, fixed_temperature = False, HORMONE_BASE
+        elif group in {"P", "A1", "A2"}:
+            energy_rule, fixed_temperature = False, None
     path = directory / f"{group}-{seed}.jsonl"
     log = EventLog(path, f"{group}-{seed}")
     run_simulation(
@@ -171,6 +226,9 @@ def _one(
             group=group,
             local_step_cost=local_step_cost,
             regimes=setup.regimes,
+            regime_mode=setup.regime_mode,
+            energy_rule=energy_rule,
+            fixed_temperature=fixed_temperature,
         ),
         log,
         LocalImprovementGenerator(),
@@ -201,27 +259,41 @@ def _one(
         regime_score=mean_regime_score(events) if setup.regimes else 0.0,
         recovery=recovery_time(events, steps) if setup.regimes else 0.0,
         trace=hormone_trace(events) if setup.regimes else (),
+        radius_lags=_radius_lags(events) if setup.regimes else (),
+        hormones=_hormone_series(events) if group == "H" else (),
+    )
+
+
+def _job(payload: tuple) -> tuple[str, SeedOutcome]:
+    group, seed, setup, directory = payload
+    return group, _one(
+        group,
+        seed,
+        setup.steps,
+        setup.n,
+        setup.budget,
+        setup.local_step_cost,
+        Path(directory),
+        setup.tokens_per_unit,
+        setup,
     )
 
 
 def _collect(setup: Setup, directory: Path, groups: tuple[str, ...]) -> dict[str, list[SeedOutcome]]:
-    return {
-        group: [
-            _one(
-                group,
-                seed,
-                setup.steps,
-                setup.n,
-                setup.budget,
-                setup.local_step_cost,
-                directory,
-                setup.tokens_per_unit,
-                setup,
-            )
-            for seed in setup.seeds
-        ]
-        for group in groups
-    }
+    jobs = [(group, seed, setup, str(directory)) for group in groups for seed in setup.seeds]
+    if len(jobs) < 40:
+        found = [_job(job) for job in jobs]
+    else:
+        from concurrent.futures import ProcessPoolExecutor
+
+        with ProcessPoolExecutor() as pool:
+            found = list(pool.map(_job, jobs))
+    by_group: dict[str, list[SeedOutcome]] = {group: [] for group in groups}
+    for group, outcome in found:
+        by_group[group].append(outcome)
+    for group in groups:
+        by_group[group].sort(key=lambda item: item.seed)
+    return by_group
 
 
 def _summary(group: str, outcomes: list[SeedOutcome]) -> GroupSummary:
@@ -554,8 +626,288 @@ def table(
     return "\n".join(lines)
 
 
+DECISIVE_GROUPS = (
+    "H",
+    "P",
+    "K01",
+    "K02",
+    "K03",
+    "K05",
+    "K07",
+    "K10",
+    "A1",
+    "A2",
+    "HN",
+    "HA",
+    "HS",
+)
+DECISIVE_LABEL = {
+    "H": "H",
+    "P": "P",
+    "K01": "0.1",
+    "K02": "0.2",
+    "K03": "0.3",
+    "K05": "0.5",
+    "K07": "0.7",
+    "K10": "1.0",
+    "A1": "A1",
+    "A2": "A2",
+    "HN": "H−N",
+    "HA": "H−A",
+    "HS": "H−S",
+}
+FIXED_GROUPS = ("K01", "K02", "K03", "K05", "K07", "K10")
+ADAPTIVE_GROUPS = ("A1", "A2")
+DECISIVE_METRICS = ("Radius", "Schritte", "Todesanteil", "Endbudget", "Regime", "Erholung")
+HIGHER_IS_BETTER = {"Radius", "Schritte", "Endbudget", "Regime"}
+LINE_COLOR = {
+    "H": "#1b4f72",
+    "P": "#b9770e",
+    "K01": "#7f8c8d",
+    "K02": "#1a5276",
+    "K03": "#196f3d",
+    "K05": "#0e6655",
+    "K07": "#6c3483",
+    "K10": "#922b21",
+    "A1": "#d35400",
+    "A2": "#117a65",
+    "HN": "#5d6d7e",
+    "HA": "#148f77",
+    "HS": "#7b241c",
+    "D": "#1a5276",
+    "N": "#7b241c",
+    "S": "#196f3d",
+    "A": "#6c3483",
+    "C": "#b9770e",
+}
+
+
+def favorable(metric: str, low: float, high: float) -> bool:
+    """H minus Gegner liegt auf der günstigen Seite und das Intervall enthält 0 nicht."""
+    if metric in HIGHER_IS_BETTER:
+        return low > 0.0
+    return high < 0.0
+
+
+def _best_by_regime(outcomes: dict[str, tuple[SeedOutcome, ...]], groups: tuple[str, ...]) -> str:
+    return max(groups, key=lambda group: statistics.mean(item.regime_score for item in outcomes[group]))
+
+
+def decisive_setup(seeds: tuple[int, ...], title: str) -> Setup:
+    return Setup(
+        title,
+        seeds,
+        200,
+        5,
+        5000,
+        97,
+        70835,
+        DECISIVE_GROUPS,
+        (("H", "P", "H−P"),),
+        True,
+        DECISIVE_METRICS,
+        "opposed",
+        False,
+        None,
+        True,
+    )
+
+
+def _mean_lags(outcomes: tuple[SeedOutcome, ...]) -> dict[int, float]:
+    buckets: dict[int, list[float]] = {}
+    for item in outcomes:
+        for lag, value in item.radius_lags:
+            buckets.setdefault(lag, []).append(value)
+    return {lag: statistics.mean(values) for lag, values in buckets.items()}
+
+
+def _mean_hormones(outcomes: tuple[SeedOutcome, ...]) -> list[tuple[float, float, float, float, float]]:
+    if not outcomes or not outcomes[0].hormones:
+        return []
+    length = min(len(item.hormones) for item in outcomes)
+    means = []
+    for index in range(length):
+        columns = [[] for _ in range(5)]
+        for item in outcomes:
+            for place, value in enumerate(item.hormones[index]):
+                columns[place].append(value)
+        means.append(tuple(statistics.mean(column) for column in columns))
+    return means
+
+
+def _polyline_svg(
+    xlabel: str,
+    ylabel: str,
+    xs: list[float],
+    series: list[tuple[str, list[float], str]],
+) -> str:
+    width = 1100
+    height = 560
+    left, top, right, bottom = 72, 36, 24, 110
+    plot_w = width - left - right
+    plot_h = height - top - bottom
+    x0, x1 = xs[0], xs[-1]
+    span = x1 - x0 if x1 != x0 else 1.0
+    values = [value for _name, row, _color in series for value in row]
+    low = min(0.0, min(values))
+    high = max(1.0, max(values))
+    if high == low:
+        high = low + 1.0
+
+    def point(x: float, value: float) -> tuple[float, float]:
+        px = left + plot_w * (x - x0) / span
+        py = top + plot_h * (1.0 - (value - low) / (high - low))
+        return px, py
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+        '<rect width="100%" height="100%" fill="#f7f4ee"/>',
+        f'<line x1="{left}" y1="{top}" x2="{left}" y2="{top + plot_h}" stroke="#1c1a17"/>',
+        f'<line x1="{left}" y1="{top + plot_h}" x2="{left + plot_w}" y2="{top + plot_h}" stroke="#1c1a17"/>',
+    ]
+    for tick in (low, (low + high) / 2.0, high):
+        _x, y = point(x0, tick)
+        parts.append(f'<text x="{left - 8}" y="{y + 4:.1f}" text-anchor="end" font-size="13" fill="#1c1a17">{tick:.2f}</text>')
+    for x in xs[:: max(1, len(xs) // 6)]:
+        px, py = point(x, low)
+        parts.append(
+            f'<text x="{px:.1f}" y="{py + 18:.1f}" text-anchor="middle" font-size="13" fill="#1c1a17">{int(x) if float(x).is_integer() else x}</text>'
+        )
+    parts.append(
+        f'<text x="{left + plot_w / 2:.1f}" y="{height - 72}" text-anchor="middle" font-size="15" fill="#1c1a17">{xlabel}</text>'
+    )
+    parts.append(
+        f'<text x="18" y="{top + plot_h / 2:.1f}" text-anchor="middle" font-size="15" fill="#1c1a17" transform="rotate(-90 18 {top + plot_h / 2:.1f})">{ylabel}</text>'
+    )
+    for name, row, color in series:
+        coords = " ".join(
+            f"{point(x, value)[0]:.1f},{point(x, value)[1]:.1f}" for x, value in zip(xs, row)
+        )
+        parts.append(f'<polyline fill="none" stroke="{color}" stroke-width="2" points="{coords}"/>')
+    for index, (name, _row, color) in enumerate(series):
+        column = index % 7
+        row_index = index // 7
+        x = left + column * 145
+        y = height - 48 + row_index * 22
+        parts.append(f'<line x1="{x}" y1="{y}" x2="{x + 28}" y2="{y}" stroke="{color}" stroke-width="3"/>')
+        parts.append(f'<text x="{x + 34}" y="{y + 4}" font-size="14" fill="#1c1a17">{name}</text>')
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
+
+
+def trajectory_svg(outcomes: dict[str, tuple[SeedOutcome, ...]]) -> str:
+    lags = list(range(-10, 31))
+    series = []
+    for group in DECISIVE_GROUPS:
+        means = _mean_lags(outcomes[group])
+        series.append((DECISIVE_LABEL[group], [means.get(lag, 0.0) for lag in lags], LINE_COLOR[group]))
+    return _polyline_svg("Schritt relativ zum Wechsel", "Radius", [float(lag) for lag in lags], series)
+
+
+def hormone_svg(outcomes: tuple[SeedOutcome, ...]) -> str:
+    means = _mean_hormones(outcomes)
+    xs = [float(index + 1) for index in range(len(means))]
+    names = ("D", "N", "S", "A", "C")
+    series = [
+        (name, [row[index] for row in means], LINE_COLOR[name]) for index, name in enumerate(names)
+    ]
+    return _polyline_svg("Schritt", "Zustand", xs, series)
+
+
+def _block_lines(result: SetupResult, fixed: str, adaptive: str) -> tuple[list[str], int, int]:
+    lines = [
+        f"## {result.setup.title}",
+        "",
+        f"Beste feste Temperatur nach dem Regime-Score: {DECISIVE_LABEL[fixed]}. "
+        f"Beste adaptive Regel: {DECISIVE_LABEL[adaptive]}.",
+        "",
+        "| Gruppe | Radius | Schritte | Todesanteil | Endbudget | Regime | Erholung |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for group in DECISIVE_GROUPS:
+        summary = next(item for item in result.summaries if item.group == group)
+        lines.append(
+            "| {name} | {radius:.6f} | {steps:.2f} | {death:.4f} | {budget:.2f} | {regime:.6f} | {recovery:.2f} |".format(
+                name=DECISIVE_LABEL[group],
+                radius=summary.radius_mean,
+                steps=summary.steps_mean,
+                death=summary.death_rate,
+                budget=summary.budget_mean,
+                regime=statistics.mean(item.regime_score for item in result.outcomes[group]),
+                recovery=statistics.mean(item.recovery for item in result.outcomes[group]),
+            )
+        )
+    lines.extend(["", "| Kontrast | Maß | Differenz | 95-%-Intervall | Schlag |", "| --- | --- | --- | --- | --- |"])
+    wins = {fixed: 0, adaptive: 0}
+    opponents = (
+        (fixed, f"H−{DECISIVE_LABEL[fixed]}", True),
+        (adaptive, f"H−{DECISIVE_LABEL[adaptive]}", True),
+        ("HN", "H−(H−N)", False),
+        ("HA", "H−(H−A)", False),
+        ("HS", "H−(H−S)", False),
+    )
+    left = result.outcomes["H"]
+    for opponent, name, counts in opponents:
+        right = result.outcomes[opponent]
+        for metric in DECISIVE_METRICS:
+            diffs = [_metric(a, metric) - _metric(b, metric) for a, b in zip(left, right)]
+            point, low, high = paired_interval(diffs)
+            hit = favorable(metric, low, high)
+            if counts and hit:
+                wins[opponent] += 1
+            mark = "ja" if hit else "nein"
+            digits = DIGITS[metric]
+            lines.append(
+                f"| {name} | {metric} | {point:.{digits}f} | [{low:.{digits}f}, {high:.{digits}f}] | {mark} |"
+            )
+    lines.append("")
+    return lines, wins[fixed], wins[adaptive]
+
+
+def render_decisive(blocks: list[SetupResult]) -> tuple[str, str, str]:
+    parts = [
+        "# Entscheidender Vergleich",
+        "",
+        "Das Vorab-Kriterium steht in `criterion.md` und ist danach nicht geändert worden. "
+        "Energie-Regel aus, Modus opposed, Obergrenze 200, n=5, Startbudget 5000, Kosten 97, tokens_per_unit 70835. "
+        "H und die Ablationen nutzen die Basis 0.45. P nutzt 0.3.",
+        "",
+    ]
+    supported = True
+    for result in blocks:
+        fixed = _best_by_regime(result.outcomes, FIXED_GROUPS)
+        adaptive = _best_by_regime(result.outcomes, ADAPTIVE_GROUPS)
+        lines, fixed_wins, adaptive_wins = _block_lines(result, fixed, adaptive)
+        parts.extend(lines)
+        parts.append(
+            f"Schläge gegen die beste feste Temperatur: {fixed_wins} von 6. "
+            f"Schläge gegen die beste adaptive Regel: {adaptive_wins} von 6."
+        )
+        parts.append("")
+        if fixed_wins < 3 or adaptive_wins < 3:
+            supported = False
+    parts.append("Urteil: gestützt." if supported else "Urteil: nicht gestützt.")
+    parts.append("")
+    test = blocks[0]
+    return "\n".join(parts), trajectory_svg(test.outcomes), hormone_svg(test.outcomes["H"])
+
+
+def write_decisive(directory: Path) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    blocks = []
+    for title, seeds in (
+        ("Test, Seeds 4000 bis 4199", tuple(range(4000, 4200))),
+        ("Replikation, Seeds 5000 bis 5199", tuple(range(5000, 5200))),
+    ):
+        blocks.append(evaluate(decisive_setup(seeds, title)))
+    markdown, trajectories, hormones = render_decisive(blocks)
+    (directory / "group-comparison.md").write_text(markdown, encoding="utf-8")
+    (directory / "group-trajectories.svg").write_text(trajectories, encoding="utf-8")
+    (directory / "hormone-decay.svg").write_text(hormones, encoding="utf-8")
+
+
 def main() -> None:
-    write_report(Path("docs/results"))
+    write_decisive(Path("docs/results"))
 
 
 if __name__ == "__main__":
