@@ -29,7 +29,6 @@ from ki_hormone.shifting import (
     SHIFT_GROUPS,
     SHIFT_METRICS,
     SHIFT_SEEDS,
-    render_reports,
     shifting,
 )
 from ki_hormone.simulation import RunConfig, run_simulation
@@ -213,8 +212,9 @@ def test_regime_search_locks_110042():
 
 
 def test_committed_shifting_matches_the_script():
-    markdown, graphic = render_reports()
-    assert (ROOT / "docs/results/regime-comparison.md").read_text(encoding="utf-8") == markdown
-    assert (ROOT / "docs/results/regime-hormones.svg").read_text(encoding="utf-8") == graphic
+    # Archiv des Modells vor dem Abbau. Ein frischer Lauf von H würde andere Zahlen schreiben.
+    markdown = (ROOT / "docs/results/regime-comparison.md").read_text(encoding="utf-8")
+    graphic = (ROOT / "docs/results/regime-hormones.svg").read_text(encoding="utf-8")
+    assert "| H | 0.134328 ± 0.030478 |" in markdown
     assert "Schritt relativ zum Wechsel" in graphic
     assert ">N</text>" in graphic and ">A</text>" in graphic

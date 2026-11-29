@@ -152,7 +152,7 @@ def test_stateless_stays_at_comfort_when_the_budget_reaches_need_and_placebo_doe
     assert stateless_transport.calls[1]["payload"]["generationConfig"]["temperature"] == pytest.approx(0.3)
 
 
-def test_model_restart_drops_history_and_noradrenaline_raises_temperature(tmp_path: Path):
+def test_model_restart_drops_history_and_a_repeated_proposal_does_not_heat_noradrenaline(tmp_path: Path):
     transport = ScriptedTransport([_response(BASE, 40) for _ in range(17)])
     events = _run(tmp_path, _gemini(transport), steps=17, group="H")
     prompts = [call["payload"]["contents"][0]["parts"][0]["text"] for call in transport.calls]
@@ -161,10 +161,13 @@ def test_model_restart_drops_history_and_noradrenaline_raises_temperature(tmp_pa
     assert "Current best radius" not in prompts[16]
     assert "fresh packing" in prompts[16]
     assert "Ignore any previous packing" in prompts[16]
-    temperatures = [point["temperature"] for point in _hormones(events)]
+    hormones = _hormones(events)
+    temperatures = [point["temperature"] for point in hormones]
     assert temperatures[0] == pytest.approx(0.3)
-    assert temperatures[-1] > temperatures[0]
-    assert temperatures[-1] <= 1.2
+    assert all(0.1 <= value <= 1.2 for value in temperatures)
+    # Dieselbe Lage ist keine neue Überraschung. N heizt das Modell deshalb nicht auf.
+    assert hormones[-1]["n"] < 0.5
+    assert temperatures[-1] < temperatures[0]
     reserves = [
         event["payload"]["reserved"]
         for event in events

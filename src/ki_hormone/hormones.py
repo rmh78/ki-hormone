@@ -1,4 +1,4 @@
-"""Fünf Zustände. In diesem Schritt ändern sie die Vorschläge nicht."""
+"""Fünf Zustände mit Abbau zum Grundwert. Die Ereignisse kommen danach."""
 
 from __future__ import annotations
 
@@ -13,6 +13,41 @@ N_STEP = 0.03
 A_STEP = 0.02
 C_ACUTE = 0.03
 C_CHRONIC = 0.02
+BASELINE = 0.5
+
+
+def decay_rate(half_life: float) -> float:
+    """Anteil des Abstands zu 0.5, der in einem Schritt verschwindet.
+
+    Nach `half_life` Schritten ist der Abstand halbiert, weil
+    (1 - rate) ** half_life = 1/2.
+    """
+    return 1.0 - 2.0 ** (-1.0 / half_life)
+
+
+@dataclass(frozen=True)
+class Homeostasis:
+    """Halbwertszeiten in Schritten. Keine der fünf Zeiten steht nur als Literal im Update."""
+
+    d: float = 10.0
+    n: float = 8.0
+    s: float = 30.0
+    a: float = 8.0
+    c: float = 20.0
+
+    def rate(self, name: str) -> float:
+        return decay_rate(getattr(self, name))
+
+
+def surprise_clip(absolute: float, ema: float) -> float:
+    """clip(z - 1, -1, 1) mit z = |delta| / EMA.
+
+    Ist das EMA noch 0 und der Fehler 0, ist z = 1 und die Verschiebung 0.
+    Ist das EMA noch 0 und der Fehler positiv, gilt das als volle Überraschung.
+    """
+    if ema <= 0.0:
+        return 0.0 if absolute <= 0.0 else 1.0
+    return _clip(absolute / ema - 1.0, -1.0, 1.0)
 
 
 def _clip(value: float, low: float, high: float) -> float:
@@ -42,10 +77,17 @@ class HormoneState:
     prediction: float = 0.0
     error_ema: float = 0.0
     sat: float = 0.5
+    homeostasis: Homeostasis = Homeostasis()
 
     @property
     def patience(self) -> int:
         return 5 + round(20 * self.s)
+
+    def decay(self) -> None:
+        for name in ("d", "n", "s", "a", "c"):
+            value = getattr(self, name)
+            rate = self.homeostasis.rate(name)
+            setattr(self, name, value + (BASELINE - value) * rate)
 
     def update(
         self,
@@ -57,16 +99,13 @@ class HormoneState:
         previous_budget: int,
         start_budget: int,
     ) -> None:
+        self.decay()
         delta = gain - self.prediction
         self.d = _clip(self.d + _clip(delta, -STEP_CAP, STEP_CAP), 0.0, 1.0)
         self.prediction = max(0.0, self.prediction + PREDICTION_WEIGHT * delta)
 
-        if improved:
-            self.n = _clip(self.n - N_STEP, 0.0, 1.0)
-        else:
-            self.n = _clip(self.n + N_STEP, 0.0, 1.0)
-
         absolute = abs(delta)
+        self.n = _clip(self.n + N_STEP * surprise_clip(absolute, self.error_ema), 0.0, 1.0)
         if absolute > self.error_ema:
             self.a = _clip(self.a + A_STEP, 0.0, 1.0)
         else:
