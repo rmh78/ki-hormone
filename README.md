@@ -56,6 +56,14 @@ python -m ki_hormone.shifting
 
 Der Befehl schreibt `docs/results/regime-comparison.md` und `docs/results/regime-hormones.svg`. Die Nahrung dafür sucht dieselbe Regel wie die Kalibrierung, auf den Seeds 1000 bis 1099, mit Obergrenze 200 und den zwei Regimen. Das Ergebnis steht in `docs/results/regime-calibration.md`. Ein Live-Lauf nutzt die Regime, damit die Kurven den Wechsel als senkrechte Linie zeigen. Die Voreinstellung der Nahrung bleibt 10000.
 
+## Gegenläufige Temperaturen
+
+```bash
+python -m ki_hormone.opposed
+```
+
+Der Befehl schreibt `docs/results/opposed-calibration.md`. Zwei Regime, Energie-Regel aus, feste Temperaturen von 0.1 bis 1.0. Die Seeds liegen außerhalb der späteren Testblöcke.
+
 ## Replikation
 
 ```bash

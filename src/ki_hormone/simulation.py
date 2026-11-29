@@ -13,15 +13,26 @@ from ki_hormone.generators import CandidateGenerator, SearchState
 from ki_hormone.holdout import holdout_confirms, holdout_radii
 from ki_hormone.hormones import HormoneState
 from ki_hormone.llm import LlmFailure
-from ki_hormone.regimes import STRETCH, regime_radius, stretch, switch_steps
+from ki_hormone.regimes import (
+    OPPOSED_POWER,
+    OPPOSED_WIDTH,
+    STRETCH,
+    opposed_centers,
+    opposed_radius,
+    regime_radius,
+    stretch,
+    switch_steps,
+)
 from ki_hormone.policy import (
     GROUPS,
+    COMFORT_TEMPERATURE,
     DebitWindow,
     STRESS_TEMPERATURE,
     energy_stress,
     energy_temperature,
     local_sigma,
     model_temperature,
+    need_reached,
     policy_view,
     should_restart,
 )
@@ -41,6 +52,12 @@ class RunConfig:
     group: str | None = None
     local_step_cost: int = 0
     regimes: bool = False
+    regime_mode: str = "stretch"
+    forced_regime: int = 0
+    energy_rule: bool | None = None
+    fixed_temperature: float | None = None
+    opposed_power: float = OPPOSED_POWER
+    opposed_width: float = OPPOSED_WIDTH
 
 
 @dataclass
@@ -182,6 +199,28 @@ def run_simulation(
         raise ValueError("steps must be positive")
     if config.group not in (None, *GROUPS):
         raise ValueError("group must be H, P, or K")
+    if config.regime_mode not in {"stretch", "opposed"}:
+        raise ValueError("regime_mode must be stretch or opposed")
+    if config.forced_regime not in (0, 1):
+        raise ValueError("forced_regime must be 0 or 1")
+    if (
+        isinstance(config.opposed_power, bool)
+        or not isinstance(config.opposed_power, (int, float))
+        or config.opposed_power <= 0
+    ):
+        raise ValueError("opposed_power must be positive")
+    if (
+        isinstance(config.opposed_width, bool)
+        or not isinstance(config.opposed_width, (int, float))
+        or config.opposed_width <= 0
+    ):
+        raise ValueError("opposed_width must be positive")
+    if config.fixed_temperature is not None and (
+        isinstance(config.fixed_temperature, bool)
+        or not isinstance(config.fixed_temperature, (int, float))
+        or config.fixed_temperature <= 0
+    ):
+        raise ValueError("fixed_temperature must be positive")
     if (
         isinstance(config.local_step_cost, bool)
         or not isinstance(config.local_step_cost, int)
@@ -251,12 +290,23 @@ def run_simulation(
             return
         view = policy_view(hormones, config.group)
         stress = energy_stress(config.group)
-        base = energy_temperature(
-            account.balance,
-            start_budget,
-            energy_rule=stress is not None,
-            stress=STRESS_TEMPERATURE if stress is None else stress,
-        )
+        if config.energy_rule is None and config.fixed_temperature is None:
+            base = energy_temperature(
+                account.balance,
+                start_budget,
+                energy_rule=stress is not None,
+                stress=STRESS_TEMPERATURE if stress is None else stress,
+            )
+        else:
+            rule = stress is not None if config.energy_rule is None else config.energy_rule
+            comfort = (
+                COMFORT_TEMPERATURE if config.fixed_temperature is None else config.fixed_temperature
+            )
+            stress_temperature = STRESS_TEMPERATURE if stress is None else stress
+            if rule and need_reached(account.balance, start_budget):
+                base = stress_temperature
+            else:
+                base = comfort
         restart = should_restart(dry_steps, view.patience, best_centers is not None)
         step_restart = restart
         if restart:
@@ -301,30 +351,37 @@ def run_simulation(
         log.emit("hormone_state", payload)
 
     reason = "completed"
-    regime = 0
+    regime = 0 if config.regimes else config.forced_regime
     switch_at = set(switch_steps(config.seed, config.steps)) if config.regimes else set()
+
+    def score(centers: list[Point], which: int) -> float:
+        if config.regime_mode == "opposed":
+            return opposed_radius(centers, which, config.opposed_power, config.opposed_width)
+        return regime_radius(centers, which)
 
     def revalue(step: int, new_regime: int) -> None:
         nonlocal best_radius
         previous = best_radius
         updated = previous
         if best_centers is not None:
-            updated = regime_radius(best_centers, new_regime)
+            updated = score(best_centers, new_regime)
             best_radius = updated
             state.best_radius = updated
         if account is not None and account.confirmed_centers is not None:
-            account.confirmed_radius = regime_radius(account.confirmed_centers, new_regime)
+            account.confirmed_radius = score(account.confirmed_centers, new_regime)
             account.expire_pending()
-        log.emit(
-            "regime_changed",
-            {
-                "step": step,
-                "regime": new_regime,
-                "previous_radius": previous,
-                "radius": None if best_centers is None else updated,
-                "stretch": STRETCH if new_regime else 1,
-            },
-        )
+        payload = {
+            "step": step,
+            "regime": new_regime,
+            "previous_radius": previous,
+            "radius": None if best_centers is None else updated,
+        }
+        if config.regime_mode == "opposed":
+            payload["power"] = config.opposed_power
+            payload["width"] = config.opposed_width
+        else:
+            payload["stretch"] = STRETCH if new_regime else 1
+        log.emit("regime_changed", payload)
 
     for step in range(1, config.steps + 1):
         if control is not None and not control.wait_until_running():
@@ -375,7 +432,10 @@ def run_simulation(
             {"step": step, "generator": generator.name, "centers": _centers_json(centers)},
         )
         reference = None if best_radius is None or best_radius < 0 else best_radius
-        judged = centers if regime == 0 else stretch(centers, regime)
+        if config.regime_mode == "opposed":
+            judged = opposed_centers(centers, regime, config.opposed_power, config.opposed_width)
+        else:
+            judged = centers if regime == 0 else stretch(centers, regime)
         try:
             verdict = verify(config.n, judged, reference_radius=reference)
         except VerifierInputError:
@@ -442,8 +502,17 @@ def run_simulation(
         died_now = account is not None and account.balance <= 0
         holdout_confirmed: bool | None = None
         if account is not None and adopted and not died_now:
-            radii = holdout_radii(config.n, regime)
-            confirmed = holdout_confirms(config.n, verdict.achieved_radius, regime)
+            radii = holdout_radii(
+                config.n, regime, config.regime_mode, config.opposed_power, config.opposed_width
+            )
+            confirmed = holdout_confirms(
+                config.n,
+                verdict.achieved_radius,
+                regime,
+                config.regime_mode,
+                config.opposed_power,
+                config.opposed_width,
+            )
             holdout_confirmed = confirmed
             log.emit(
                 "holdout_checked",

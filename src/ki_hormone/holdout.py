@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from random import Random
 
-from ki_hormone.regimes import regime_radius
+from ki_hormone.regimes import OPPOSED_POWER, OPPOSED_WIDTH, opposed_radius, regime_radius
 from ki_hormone.verifier import achieved_radius
 
 HOLDOUT_SEED = 1_000_003
@@ -26,12 +26,29 @@ def holdout_tasks(n: int) -> list[list[Point]]:
     return tasks
 
 
-def holdout_radii(n: int, regime: int = 0) -> list[float]:
+def holdout_radii(
+    n: int,
+    regime: int = 0,
+    mode: str = "stretch",
+    power: float = OPPOSED_POWER,
+    width: float = OPPOSED_WIDTH,
+) -> list[float]:
     tasks = holdout_tasks(n)
-    if regime == 0:
+    if regime == 0 and mode != "opposed":
         return [achieved_radius(centers) for centers in tasks]
+    if mode == "opposed":
+        return [opposed_radius(centers, regime, power, width) for centers in tasks]
+    if mode != "stretch":
+        raise ValueError("mode must be stretch or opposed")
     return [regime_radius(centers, regime) for centers in tasks]
 
 
-def holdout_confirms(n: int, radius: float, regime: int = 0) -> bool:
-    return radius > max(holdout_radii(n, regime))
+def holdout_confirms(
+    n: int,
+    radius: float,
+    regime: int = 0,
+    mode: str = "stretch",
+    power: float = OPPOSED_POWER,
+    width: float = OPPOSED_WIDTH,
+) -> bool:
+    return radius > max(holdout_radii(n, regime, mode, power, width))

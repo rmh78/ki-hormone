@@ -8,6 +8,7 @@ des Laufs nicht.
 
 from __future__ import annotations
 
+import math
 import statistics
 from random import Random
 
@@ -41,6 +42,64 @@ def regime_radius(centers: list[Point], regime: int) -> float:
     if regime == 0:
         return achieved_radius([(float(x), float(y)) for x, y in centers])
     return achieved_radius(stretch(centers, regime))
+
+
+# Festgelegt nach den Iterationen in docs/results/opposed-calibration.md.
+# Regime 0: logistische Breite 0.2, beste Gittertemperatur 0.3.
+# Regime 1: Raster 0.28, beste Gittertemperatur 1.0.
+OPPOSED_WIDTH = 0.2
+OPPOSED_CELL = 0.28
+# Die Potenz bleibt nur als Name für ältere Aufrufe. Regime 1 nutzt das Raster.
+OPPOSED_POWER = OPPOSED_CELL
+
+
+def opposed_axis(value: float, power: float) -> float:
+    """Potenz mit Vorzeichen. Negative Koordinaten bleiben außerhalb des Quadrats."""
+    magnitude = abs(value) ** power
+    return -magnitude if value < 0.0 else magnitude
+
+
+def opposed_low(value: float, width: float = OPPOSED_WIDTH) -> float:
+    """Logistische Stauchung um 0.5. Die Steigung dort ist 1 / (4 * width)."""
+    z = (value - 0.5) / width
+    if z > 40.0:
+        return 1.0
+    if z < -40.0:
+        return 0.0
+    return 1.0 / (1.0 + math.exp(-z))
+
+
+def opposed_high(value: float, cell: float = OPPOSED_CELL) -> float:
+    """Nächstes Vielfache des Rasters, danach auf das Quadrat beschnitten."""
+    snapped = round(float(value) / cell) * cell
+    if snapped < 0.0:
+        return 0.0
+    if snapped > 1.0:
+        return 1.0
+    return snapped
+
+
+def opposed_centers(
+    centers: list[Point],
+    regime: int,
+    power: float = OPPOSED_POWER,
+    width: float = OPPOSED_WIDTH,
+) -> list[Point]:
+    """Regime 0 staucht um die Mitte. Regime 1 legt die Punkte auf ein Raster."""
+    if regime == 0:
+        return [(opposed_low(float(x), width), opposed_low(float(y), width)) for x, y in centers]
+    if regime != 1:
+        raise ValueError("regime must be 0 or 1")
+    return [(opposed_high(float(x), power), opposed_high(float(y), power)) for x, y in centers]
+
+
+def opposed_radius(
+    centers: list[Point],
+    regime: int,
+    power: float = OPPOSED_POWER,
+    width: float = OPPOSED_WIDTH,
+) -> float:
+    return achieved_radius(opposed_centers(centers, regime, power, width))
 
 
 def phase_offset(seed: int) -> int:
