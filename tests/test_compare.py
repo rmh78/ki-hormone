@@ -302,10 +302,15 @@ def test_declared_setup_uses_the_locked_food_and_separate_seeds():
 
 
 def test_committed_table_matches_the_script():
-    # Archiv des Modells vor dem Abbau. Ein frischer Lauf von H würde andere Zahlen schreiben.
     markdown = (ROOT / "docs/results/group-comparison.md").read_text(encoding="utf-8")
-    graphic = (ROOT / "docs/results/survival.svg").read_text(encoding="utf-8")
-    assert "| H | 0.144203 ± 0.022207 |" in markdown
-    assert "Anteil lebend" in graphic
-    for name in ("H", "P", "K", "H2", "P2"):
-        assert f">{name}</text>" in graphic
+    trajectories = (ROOT / "docs/results/group-trajectories.svg").read_text(encoding="utf-8")
+    hormones = (ROOT / "docs/results/hormone-decay.svg").read_text(encoding="utf-8")
+    assert "Urteil: nicht gestützt." in markdown
+    assert "Schläge gegen die beste feste Temperatur: 0 von 6." in markdown
+    assert "Schritt relativ zum Wechsel" in trajectories
+    assert ">Radius</text>" in trajectories
+    for name in ("H", "A1", "A2", "0.5"):
+        assert f">{name}</text>" in trajectories
+    assert ">Zustand</text>" in hormones
+    for name in ("D", "N", "S", "A", "C"):
+        assert f">{name}</text>" in hormones

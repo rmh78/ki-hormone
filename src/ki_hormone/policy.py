@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from ki_hormone.hormones import HormoneState
@@ -15,7 +16,35 @@ TEMPERATURE_CAP = 1.2
 NORADRENALINE_TEMPERATURE = 0.4
 MU_START = 100
 MU_WINDOW = 5
-GROUPS = ("H", "P", "K", "H2", "P2", "HN", "HA", "HS")
+GROUPS = (
+    "H",
+    "P",
+    "K",
+    "H2",
+    "P2",
+    "HN",
+    "HA",
+    "HS",
+    "K01",
+    "K02",
+    "K03",
+    "K05",
+    "K07",
+    "K10",
+    "A1",
+    "A2",
+)
+FIXED_TEMPERATURE = {
+    "K01": 0.1,
+    "K02": 0.2,
+    "K03": 0.3,
+    "K05": 0.5,
+    "K07": 0.7,
+    "K10": 1.0,
+}
+HORMONE_BASE = 0.45
+ADAPTIVE_GROUPS = ("A1", "A2")
+NEUTRAL_GROUPS = ("P", "K", "P2", *FIXED_TEMPERATURE, *ADAPTIVE_GROUPS)
 
 
 def need_reached(budget: int, start_budget: int) -> bool:
@@ -31,6 +60,8 @@ def energy_stress(group: str) -> float | None:
         return MILD_STRESS_TEMPERATURE
     if group in {"H", "P", "HN", "HA", "HS"}:
         return STRESS_TEMPERATURE
+    if group in FIXED_TEMPERATURE or group in ADAPTIVE_GROUPS:
+        return None
     raise ValueError(group)
 
 
@@ -71,7 +102,7 @@ def policy_view(hormones: HormoneState, group: str) -> PolicyView:
         if group == "HS":
             return PolicyView(view.d, view.n, 0.5, view.a, view.c)
         return view
-    if group in {"P", "K", "P2"}:
+    if group in NEUTRAL_GROUPS:
         return PolicyView(0.5, 0.5, 0.5, 0.5, 0.5)
     raise ValueError(group)
 
@@ -89,6 +120,51 @@ def model_temperature(view: PolicyView, base: float, *, group: str) -> float:
 
 def should_restart(dry_steps: int, patience: int, has_best: bool) -> bool:
     return has_best and dry_steps >= patience
+
+
+class OneFifth:
+    """1/5-Erfolgsregel auf der Temperatur. Start 0.5, Grenzen 0.1 und 1.2."""
+
+    def __init__(self) -> None:
+        self.temperature = 0.5
+
+    def value(self) -> float:
+        return self.temperature
+
+    def observe(self, adopted: bool, gain: float) -> None:
+        del gain
+        factor = 1.5 if adopted else 1.5 ** -0.25
+        self.temperature = min(TEMPERATURE_CAP, max(TEMPERATURE_FLOOR, self.temperature * factor))
+
+
+class UCB1:
+    """UCB1 auf 0.2, 0.5 und 0.9. Jeder Arm einmal zuerst. Belohnung ist der Zuwachs."""
+
+    def __init__(self) -> None:
+        self.arms = (0.2, 0.5, 0.9)
+        self.counts = [0, 0, 0]
+        self.sums = [0.0, 0.0, 0.0]
+        self._last = 0
+        self._pulls = 0
+
+    def value(self) -> float:
+        if self._pulls < len(self.arms):
+            self._last = self._pulls
+        else:
+            total = self._pulls
+            scores = []
+            for index, count in enumerate(self.counts):
+                mean = self.sums[index] / count
+                bonus = math.sqrt(2.0 * math.log(total) / count)
+                scores.append(mean + bonus)
+            self._last = max(range(len(self.arms)), key=lambda index: scores[index])
+        self._pulls += 1
+        return self.arms[self._last]
+
+    def observe(self, adopted: bool, gain: float) -> None:
+        del adopted
+        self.counts[self._last] += 1
+        self.sums[self._last] += gain
 
 
 class DebitWindow:

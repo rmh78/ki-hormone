@@ -35,6 +35,8 @@ from ki_hormone.policy import (
     need_reached,
     policy_view,
     should_restart,
+    OneFifth,
+    UCB1,
 )
 from ki_hormone.verifier import TOLERANCE, VerifierInputError, verify
 
@@ -269,8 +271,12 @@ def run_simulation(
             return
         window.add(max(0, before - account.balance))
 
-    def mark_outcome(adopted_now: bool) -> None:
+    controller = OneFifth() if config.group == "A1" else UCB1() if config.group == "A2" else None
+
+    def mark_outcome(adopted_now: bool, gain_now: float = 0.0) -> None:
         nonlocal dry_steps
+        if controller is not None:
+            controller.observe(adopted_now, gain_now)
         if config.group is None:
             return
         dry_steps = 0 if adopted_now else dry_steps + 1
@@ -307,6 +313,8 @@ def run_simulation(
                 base = stress_temperature
             else:
                 base = comfort
+        if controller is not None:
+            base = controller.value()
         restart = should_restart(dry_steps, view.patience, best_centers is not None)
         step_restart = restart
         if restart:
@@ -414,7 +422,7 @@ def run_simulation(
             log.emit("agent_action", failure.action)
             note_debit(before_call)
             observe(0.0, False, None)
-            mark_outcome(False)
+            mark_outcome(False, 0.0)
             if failure.fatal == "agent_died" and account is not None:
                 _die(log, account.balance)
                 reason = "agent_died"
@@ -532,7 +540,7 @@ def run_simulation(
             else:
                 account.expire_pending()
         observe(gain, adopted, holdout_confirmed)
-        mark_outcome(adopted)
+        mark_outcome(adopted, gain)
         if died_now and account is not None:
             _die(log, account.balance)
             reason = "agent_died"

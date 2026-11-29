@@ -113,7 +113,7 @@ Nach jedem ausgeführten Schritt eines Budget-Laufs MUST ein `hormone_state` die
 - **THEN** trägt es μ
 
 ### Requirement: Gruppe im Start
-Ein Lauf mit Gruppe MUST in `run_started` diese Gruppe nennen. H, P, K, H2, P2, HN, HA und HS MUST erlaubt sein.
+Ein Lauf mit Gruppe MUST in `run_started` diese Gruppe nennen. H, P, K, H2, P2, HN, HA, HS, K01, K02, K03, K05, K07, K10, A1 und A2 MUST erlaubt sein.
 
 #### Scenario: Start mit Gruppe
 - **WHEN** ein Lauf mit Gruppe P beginnt
