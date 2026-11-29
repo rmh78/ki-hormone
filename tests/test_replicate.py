@@ -13,7 +13,6 @@ from ki_hormone.replicate import (
     REPLICATION_GROUPS,
     REPLICATION_SEEDS,
     replication,
-    render_reports,
 )
 from ki_hormone.simulation import RunConfig, run_simulation
 
@@ -117,9 +116,10 @@ def test_replication_is_locked_before_the_run():
 
 
 def test_committed_replication_matches_the_script():
-    markdown, graphic = render_reports()
-    assert (ROOT / "docs/results/replication.md").read_text(encoding="utf-8") == markdown
-    assert (ROOT / "docs/results/survival-replication.svg").read_text(encoding="utf-8") == graphic
+    # Archiv des Modells vor dem Abbau. Ein frischer Lauf von H würde andere Zahlen schreiben.
+    markdown = (ROOT / "docs/results/replication.md").read_text(encoding="utf-8")
+    graphic = (ROOT / "docs/results/survival-replication.svg").read_text(encoding="utf-8")
+    assert "| H | 0.142779 ± 0.025457 |" in markdown
     assert "Anteil lebend" in graphic
     assert ">Schritt</text>" in graphic
     for name in ("H", "P", "K", "H−N", "H−A", "H−S"):

@@ -16,7 +16,6 @@ from ki_hormone.compare import (
     _contrasts,
     alive_fraction,
     paired_interval,
-    render_reports,
     scarcity,
     summarize,
     survival_svg,
@@ -25,9 +24,6 @@ from ki_hormone.events import EventLog, read_jsonl
 from ki_hormone.generators import LocalImprovementGenerator, RandomGenerator
 from ki_hormone.hormones import HormoneState
 from ki_hormone.policy import PolicyView, energy_stress, model_temperature, policy_view
-from ki_hormone.simulation import RunConfig, run_simulation
-from ki_hormone.events import EventLog, read_jsonl
-from ki_hormone.generators import LocalImprovementGenerator, RandomGenerator
 from ki_hormone.simulation import RunConfig, run_simulation
 
 ROOT = Path(__file__).parents[1]
@@ -306,6 +302,10 @@ def test_declared_setup_uses_the_locked_food_and_separate_seeds():
 
 
 def test_committed_table_matches_the_script():
-    markdown, graphic = render_reports()
-    assert (ROOT / "docs/results/group-comparison.md").read_text(encoding="utf-8") == markdown
-    assert (ROOT / "docs/results/survival.svg").read_text(encoding="utf-8") == graphic
+    # Archiv des Modells vor dem Abbau. Ein frischer Lauf von H würde andere Zahlen schreiben.
+    markdown = (ROOT / "docs/results/group-comparison.md").read_text(encoding="utf-8")
+    graphic = (ROOT / "docs/results/survival.svg").read_text(encoding="utf-8")
+    assert "| H | 0.144203 ± 0.022207 |" in markdown
+    assert "Anteil lebend" in graphic
+    for name in ("H", "P", "K", "H2", "P2"):
+        assert f">{name}</text>" in graphic

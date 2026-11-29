@@ -75,15 +75,21 @@ def test_dopamine_rises_on_a_positive_surprise_and_falls_on_a_disappointment():
     assert disappointed.d < 0.5
 
 
-def test_noradrenaline_is_higher_after_a_dry_spell_than_after_improvements():
-    dry = HormoneState()
-    wet = HormoneState()
-    for _ in range(20):
-        _step(dry, improved=False)
-        _step(wet, gain=0.01, improved=True)
-    assert dry.n > wet.n
-    assert dry.n == pytest.approx(1.0)
-    assert wet.n == pytest.approx(0.0)
+def test_noradrenaline_rises_on_a_surprise_and_falls_when_the_error_is_zero():
+    surprised = HormoneState()
+    _step(surprised, gain=0.2, improved=True)
+    assert surprised.n == pytest.approx(0.53)
+    assert surprised.error_ema == pytest.approx(0.02)
+
+    quiet = HormoneState()
+    _step(quiet, gain=0.0, improved=False)
+    assert quiet.n == pytest.approx(0.5)
+
+    fading = HormoneState()
+    _step(fading, gain=0.2, improved=False)
+    level = fading.n
+    _step(fading, gain=fading.prediction, improved=True)
+    assert fading.n < level
 
 
 def test_serotonin_tracks_holdout_confirmation_slowly():
